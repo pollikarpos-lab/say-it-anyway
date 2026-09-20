@@ -34,7 +34,8 @@ const THIRD_PERSON = {
   say: 'says', think: 'thinks', make: 'makes', take: 'takes', work: 'works',
   live: 'lives', come: 'comes', go: 'goes', help: 'helps', call: 'calls',
   ask: 'asks', look: 'looks', seem: 'seems', talk: 'talks', laugh: 'laughs',
-  see: 'sees', understand: 'understands',
+  see: 'sees', understand: 'understands', do: 'does', have: 'has',
+  check: 'checks', post: 'posts', start: 'starts', miss: 'misses',
 };
 
 const ING_FORMS = {
@@ -58,13 +59,38 @@ const BASE_FORMS = {
   stopped: 'stop',
 };
 
-const PAST_MARKER = /\b(yesterday|last\s+(?:night|week|month|year)|ago|back\s+then|when\s+I\s+was|used\s+to|in\s+(?:19|20)\d\d)\b/i;
+const PAST_MARKER = /\b(yesterday|last\s+(?:night|week|month|year|summer|winter|spring|autumn|time)|ago|back\s+then|when\s+I\s+was|used\s+to|in\s+(?:19|20)\d\d)\b/i;
 
+// Неправильні дієслова, які toPast() інакше зіпсував би: understand стало
+// б «understanded», а find — «finded». Перелік доповнюється щоразу, коли
+// в текстах уроків з'являється нове.
 const PAST_FORMS = {
   go: 'went', come: 'came', see: 'saw', say: 'said', tell: 'told', make: 'made',
   take: 'took', have: 'had', do: 'did', feel: 'felt', think: 'thought',
-  know: 'knew', get: 'got',
+  know: 'knew', get: 'got', understand: 'understood', find: 'found',
+  leave: 'left', meet: 'met', run: 'ran', send: 'sent', speak: 'spoke',
+  write: 'wrote', begin: 'began', bring: 'brought', buy: 'bought',
+  choose: 'chose', drive: 'drove', eat: 'ate', fall: 'fell', forget: 'forgot',
+  hear: 'heard', hold: 'held', keep: 'kept', lose: 'lost', sleep: 'slept',
+  sit: 'sat', win: 'won', wear: 'wore', give: 'gave', build: 'built',
 };
+
+
+/**
+ * Минула форма дієслова. Була розсипана по правилах як `v + 'd'`, і на
+ * дієслові, що не закінчується на -e, це давало «startd» і «understandd»:
+ * розбір не просто мовчав, а показував людині неіснуюче слово. Тепер
+ * форма одна на всі правила.
+ */
+function toPast(word) {
+  const v = String(word).toLowerCase();
+  if (PAST_FORMS[v]) return PAST_FORMS[v];
+  if (/e$/.test(v)) return v + 'd';
+  if (/[^aeiou]y$/.test(v)) return v.slice(0, -1) + 'ied';
+  // один склад, приголосна-голосна-приголосна: stop → stopped
+  if (/^[^aeiou]*[aeiou][^aeiouwxy]$/.test(v)) return v + v.slice(-1) + 'ed';
+  return v + 'ed';
+}
 
 /** @type {{id:string,re:RegExp,fix:(m:string[])=>string,kind:string,why:string,weight:number,skipIf?:(t:string)=>boolean}[]} */
 const RULES = [
@@ -212,12 +238,37 @@ const RULES = [
   { id: 'past-narrative-bare', re: /\b(everybody|everyone|nobody|somebody|he|she|they|we)\s+(laugh|smile|look|talk|walk|ask|answer|call|help|watch|listen|work|say|tell|have|come|go|see|know|make|take|get|happen|feel|think)\b(?!\s*(?:-|ing))/gi,
     fix: (m) => {
       const v = m[2].toLowerCase();
-      return `${m[1]} ${PAST_FORMS[v] || (/e$/.test(v) ? v + 'd' : v + 'ed')}`;
+      return `${m[1]} ${toPast(v)}`;
     },
     kind: K.CLARITY, weight: 9,
     skipIf: (t) => !PAST_MARKER.test(t) && !/\bthe\s+first\s+time\b/i.test(t)
       && !/\bwhen\s+i\s+(came|come|arrived|arrive|moved|move)\b/i.test(t),
     why: 'Розповідь про минуле — і дієслова мають бути в минулому: nobody told, everybody laughed.' },
+
+  // «I feel like I was» — друга половина речення вже в минулому, тож і
+  // перша мусить бути. Тут вказівка на минуле стоїть у самому реченні
+  // («I was»), тому окремого маркера не потрібно.
+  { id: 'feel-like-was', re: /\bi\s+(feel|think|know|see)\s+like\s+i\s+(was|were|had|did|could)\b/gi,
+    fix: (m) => `I ${toPast(m[1])} like I ${m[2].toLowerCase()}`,
+    kind: K.GRAMMAR, weight: 9,
+    why: 'Друга половина речення вже в минулому, тож і перша: I felt like I was behind.' },
+
+  // Те саме для підмета-іменника: «my classmate get a job». Спрацьовує
+  // тільки після явної вказівки на минуле — без неї «my friend works
+  // here» законне теперішнє, і правило зіпсувало б правильне речення.
+  { id: 'past-narrative-noun', re: /\b(my|his|her|our|their)\s+(friend|classmate|brother|sister|colleague|neighbour|neighbor|boss|teacher|cousin)\s+(get|post|say|tell|come|go|see|make|take|write|call|ask|start|move|find|win|buy|try|open|leave|finish|decide)\b(?!\s*(?:-|ing))/gi,
+    fix: (m) => `${m[1].toLowerCase()} ${m[2].toLowerCase()} ${toPast(m[3])}`,
+    kind: K.CLARITY, weight: 9,
+    skipIf: (t) => !PAST_MARKER.test(t),
+    why: 'Розповідь про минуле — і дієслова в минулому: my classmate got a job.' },
+
+  // Однорідний присудок після вже виправленого минулого: «got a job and
+  // post about it». Друге дієслово чіпляється до першого, а не до підмета.
+  { id: 'past-and-verb', re: /\b(and|then)\s+(post|say|tell|call|ask|write|start|move|show|send)\s+(about|me|him|her|them|it|to)\b/gi,
+    fix: (m) => `${m[1].toLowerCase()} ${toPast(m[2])} ${m[3].toLowerCase()}`,
+    kind: K.GRAMMAR, weight: 7,
+    skipIf: (t) => !PAST_MARKER.test(t),
+    why: 'Обидва дієслова в реченні про минуле стоять у минулому: got a job and posted about it.' },
 
   // Для «I» це правило спрацьовує ЛИШЕ після явної вказівки на минуле
   // («this week I ask», «last year I go»). Спокуса застосувати його й
@@ -229,7 +280,7 @@ const RULES = [
   { id: 'past-narrative-i', re: /\b(this\s+week|last\s+\w+|yesterday|\w+\s+ago)\s+(i)\s+(say|ask|have|go|come|tell|see|get|make|take|call|walk|work)\b(?!\s*(?:-|ing))/gi,
     fix: (m) => {
       const v = m[3].toLowerCase();
-      return `${m[1].toLowerCase()} I ${PAST_FORMS[v] || (/e$/.test(v) ? v + 'd' : v + 'ed')}`;
+      return `${m[1].toLowerCase()} I ${toPast(v)}`;
     },
     kind: K.CLARITY, weight: 9,
     why: 'Вказівка на минуле вимагає й дієслова в минулому: this week I asked, last year I went.' },
@@ -341,10 +392,18 @@ const RULES = [
   // id навмисно інший: правило нижче вже зветься third-person-s, а два
   // однакові id ламають відбір правок — одна з них мовчки зникає.
   // Це ширше: покриває everybody/nobody і не виключає «she know me».
-  { id: 'third-person-s-wide', re: /\b(she|he|it|everybody|everyone|nobody|somebody)\s+(know|like|love|want|need|say|think|make|take|work|live|come|go|help|call|ask|look|seem|talk|laugh)\b/gi,
+  // `like` виключено з переліку для підмета «it»: у «do it like you» це
+  // прийменник, а не дієслово, і правило перетворювало фразу на «it likes
+  // you». Для he/she/nobody `like` лишається — там воно справді дієслово.
+  { id: 'third-person-s-it', re: /\b(it)\s+(know|want|need|say|think|make|take|work|help|seem|mean)\b(?!\s+(?:to\b|me\b|you\b|us\b))/gi,
     fix: (m) => `${m[1]} ${THIRD_PERSON[m[2].toLowerCase()] || m[2].toLowerCase() + 's'}`,
     kind: K.GRAMMAR, weight: 8,
-    why: 'З he, she, everybody дієслово в теперішньому часі має -s: she knows, everybody laughs.' },
+    why: 'З it дієслово в теперішньому часі має -s: it takes, it seems.' },
+
+  { id: 'third-person-s-wide', re: /\b(she|he|everybody|everyone|nobody|somebody)(\s+else)?\s+(know|like|love|want|need|say|think|make|take|work|live|come|go|help|call|ask|look|seem|talk|laugh|do|have)\b/gi,
+    fix: (m) => `${m[1]}${m[2] || ''} ${THIRD_PERSON[m[3].toLowerCase()] || m[3].toLowerCase() + 's'}`,
+    kind: K.GRAMMAR, weight: 8,
+    why: 'З he, she, everybody дієслово в теперішньому часі має -s: she knows, nobody else does.' },
 
   { id: 'third-person-s', re: /\b(it|he|she)\s+(help|make|take|work|feel|seem|look|need|want|mean|come|go|say|tell|know|think)\b(?!\s+(?:to\b|me\b|you\b|us\b))/gi,
     fix: (m) => `${m[1]} ${m[2]}s`, kind: K.GRAMMAR, weight: 8,
@@ -356,7 +415,7 @@ const RULES = [
     why: '«The first time I…» — це про минуле, тож дієслово теж у минулому: the first time I went.' },
 
   { id: 'was-when-present', re: /\bwas\s+when\s+i\s+(realize|understand|know|see|feel|decide)\b/gi,
-    fix: (m) => `was when I ${PAST_FORMS[m[1].toLowerCase()] || m[1].toLowerCase() + 'd'}`,
+    fix: (m) => `was when I ${toPast(m[1])}`,
     kind: K.GRAMMAR, weight: 9,
     why: 'Was уже поставив речення в минуле — друге дієслово має бути там само: that was when I realized.' },
 
@@ -393,7 +452,7 @@ const RULES = [
   /* ---- маршрут «Далеко від дому», дні 6–7 ---- */
 
   { id: 'when-i-come', re: /\bwhen\s+i\s+(come|arrive|move|start|first\s+come)\b/gi,
-    fix: (m) => `when I ${PAST_FORMS[m[1].toLowerCase()] || m[1].toLowerCase() + 'd'}`,
+    fix: (m) => `when I ${toPast(m[1])}`,
     kind: K.CLARITY, weight: 10,
     why: '«When I came here» — про те, що вже сталося, тож дієслово в минулому.' },
 
@@ -429,6 +488,111 @@ const RULES = [
     fix: (m) => `like a ${m[2].toLowerCase()}`,
     kind: K.GRAMMAR, weight: 7,
     why: 'Перед злічуваним іменником в однині потрібен артикль: I feel like a guest.' },
+
+  /* ── маршрут «Хто я, коли всі попереду» ── */
+
+  // Порівняння повертається до того, хто порівнює: myself, не me.
+  { id: 'compare-me', re: /\bcompare\s+me\s+(to|with)\b/gi,
+    fix: () => 'compare myself to', kind: K.CLARITY, weight: 10,
+    why: 'Дія повертається до тебе самого, тому myself: I compare myself to. «Compare me» означало б, що хтось порівнює тебе.' },
+
+  { id: 'compare-myself-with', re: /\bcompare\s+myself\s+with\b/gi,
+    fix: () => 'compare myself to', kind: K.NATURAL, weight: 5,
+    why: 'Після compare myself природніше to: I compare myself to other people.' },
+
+  // good / better + at, а не in.
+  { id: 'good-in', re: /\b(good|better|bad|worse)\s+in\s+(\w+ing|maths|math|english|sport|sports|programming|music|people)\b/gi,
+    fix: (m) => `${m[1].toLowerCase()} at ${m[2]}`, kind: K.NATURAL, weight: 8,
+    why: 'У чомусь бути добрим — це good at: good at explaining, better at maths. Not «good in».' },
+
+  { id: 'better-in-than', re: /\bbetter\s+in\s+(\w+)\s+than\b/gi,
+    fix: (m) => `better at ${m[1]} than`, kind: K.NATURAL, weight: 8,
+    why: 'Better at — кращий у чомусь. Better in вживають про місце, не про вміння.' },
+
+  // keep + -ing, не «keep to think».
+  { id: 'keep-to-verb', re: /\bkeep\s+to\s+(think|check|look|ask|say|talk|work|try|read|watch|compare)\b/gi,
+    fix: (m) => `keep ${ING_FORMS[m[1].toLowerCase()] || m[1].toLowerCase() + 'ing'}`,
+    kind: K.GRAMMAR, weight: 9,
+    why: 'Після keep іде -ing: keep thinking, keep checking. Форми «keep to think» немає.' },
+
+  // «this is bother me» — bother це дієслово.
+  { id: 'is-bother', re: /\b(this|it|that)\s+is\s+bother\s+me\b/gi,
+    fix: () => 'it bothers me', kind: K.GRAMMAR, weight: 9,
+    why: 'Bother — дієслово, тож «it bothers me». З is виходить подвійний присудок.' },
+
+  { id: 'bother-no-s', re: /\b(it|this|that)\s+bother\s+me\b/gi,
+    fix: (m) => `${m[1].toLowerCase()} bothers me`, kind: K.GRAMMAR, weight: 7,
+    why: 'З it дієслово має -s: it bothers me.' },
+
+  // instead of + -ing
+  { id: 'instead-of-to', re: /\binstead\s+of\s+to\s+(\w+)\b/gi,
+    fix: (m) => `instead of ${ING_FORMS[m[1].toLowerCase()] || m[1].toLowerCase() + 'ing'}`,
+    kind: K.GRAMMAR, weight: 9,
+    why: 'Після instead of іде -ing: instead of checking, instead of comparing.' },
+
+  // focus завжди з on
+  { id: 'focus-no-on', re: /\bfocus\s+(my|his|her|their|the|one)\b/gi,
+    fix: (m) => `focus on ${m[1].toLowerCase()}`, kind: K.NATURAL, weight: 8,
+    why: 'Focus вимагає on: focus on my work. Без on речення розсипається.' },
+
+  // темп — at my own pace
+  { id: 'own-pace-prep', re: /\b(in|on|with)\s+(my|his|her|their)\s+own\s+pace\b/gi,
+    fix: (m) => `at ${m[2].toLowerCase()} own pace`, kind: K.NATURAL, weight: 7,
+    why: 'Сталий вислів — at my own pace, саме з at.' },
+
+  // «I jealous», «he jealous» — прикметник потребує to be
+  { id: 'i-jealous', re: /\b(i)\s+(jealous|proud|ashamed|angry|lucky|different|slower|faster|behind)\b/gi,
+    fix: (m) => `I'm ${m[2].toLowerCase()}`, kind: K.CLARITY, weight: 9,
+    why: 'Перед прикметником стану потрібне I’m: I’m jealous, I’m behind.' },
+
+  // «It looks like easy» — після looks прикметник без like
+  { id: 'looks-like-adj', re: /\b(looks|looked|sounds|sounded|feels|felt)\s+like\s+(easy|hard|simple|difficult|strange|good|bad|nice|perfect)\b/gi,
+    fix: (m) => `${m[1].toLowerCase()} ${m[2].toLowerCase()}`, kind: K.GRAMMAR, weight: 8,
+    why: 'Like ставлять перед іменником, а перед прикметником — ні: it looks easy, it sounds strange.' },
+
+  // присвійний відмінок: other people photos → other people's photos
+  { id: 'people-possessive', re: /\b(people|friends|classmates|others|parents|colleagues)\s+(photos|life|lives|posts|success|stories|news|work|plans)\b/gi,
+    fix: (m) => `${m[1].toLowerCase()}’s ${m[2].toLowerCase()}`, kind: K.GRAMMAR, weight: 6,
+    why: 'Чиє саме — через апостроф: other people’s photos, my friends’ news.' },
+
+  // want say you → want to tell you: say не бере адресата без to
+  { id: 'want-say-you', re: /\bwant\s+(to\s+)?say\s+(you|him|her|them|me)\b/gi,
+    fix: (m) => `want to tell ${m[2].toLowerCase()}`, kind: K.CLARITY, weight: 10,
+    why: 'Tell бере адресата напряму: tell you, tell him. Say — ні: say it, але не «say you».' },
+
+  // a long time ago
+  { id: 'long-time-ago', re: /\b(?:^|[^a])\blong\s+time\s+ago\b/gi,
+    fix: (m) => m[0].replace(/long\s+time\s+ago/i, 'a long time ago'),
+    kind: K.NATURAL, weight: 5,
+    why: 'Сталий вислів із артиклем: a long time ago.' },
+
+  // «in big company», «easy life» — артикль перед злічуваним в однині
+  { id: 'article-adj-noun', re: /\b(in|at|for|of)\s+(big|small|new|old|good|bad|easy|hard|different)\s+(company|life|job|city|school|team|house|place|country)\b/gi,
+    fix: (m) => `${m[1].toLowerCase()} a${/^[aeiou]/i.test(m[2]) ? 'n' : ''} ${m[2].toLowerCase()} ${m[3].toLowerCase()}`,
+    kind: K.GRAMMAR, weight: 6,
+    why: 'Перед злічуваним іменником в однині потрібен артикль: in a big company.' },
+
+  { id: 'have-easy-life', re: /\b(have|has|had)\s+(easy|hard|good|bad|different|perfect)\s+(life|job|childhood)\b/gi,
+    fix: (m) => `${m[1].toLowerCase()} a${/^[aeiou]/i.test(m[2]) ? 'n' : ''} ${m[2].toLowerCase()} ${m[3].toLowerCase()}`,
+    kind: K.GRAMMAR, weight: 6,
+    why: 'Життя тут одне й злічуване: had an easy life, has a good job.' },
+
+  // «how long his work take him» — питальна конструкція в минулому
+  { id: 'how-long-take', re: /\bhow\s+long\s+(his|her|their|my|the)\s+(\w+)\s+(take|takes)\s+(him|her|them|me|us)\b/gi,
+    fix: (m) => `how long ${m[1].toLowerCase()} ${m[2]} took ${m[4].toLowerCase()}`,
+    kind: K.GRAMMAR, weight: 8,
+    skipIf: (t) => !PAST_MARKER.test(t) && !/\b(asked|said|told)\b/i.test(t),
+    why: 'Розповідь про минуле — і всередині теж минулий час: how long his work took him.' },
+
+  // «behind everybody» у контексті порівняння
+  { id: 'behind-everybody', re: /\bbehind\s+(everybody|everyone)\b(?!\s+else)/gi,
+    fix: () => 'behind everyone else', kind: K.NATURAL, weight: 5,
+    why: 'Everyone else — «усі інші, крім мене». Без else виходить, що ти відстаєш і від себе теж.' },
+
+  // «but is difficult» — пропущений підмет
+  { id: 'but-is-adj', re: /\b(but|and|because)\s+is\s+(difficult|hard|easy|strange|different|slow|good)\b/gi,
+    fix: (m) => `${m[1].toLowerCase()} it is ${m[2].toLowerCase()}`, kind: K.CLARITY, weight: 8,
+    why: 'Англійське речення не буває без підмета: but it is difficult.' },
 
   { id: 'if-it-get', re: /\bif\s+it\s+(get|become|seem|feel|look|happen)\b/gi,
     fix: (m) => `if it ${THIRD_PERSON[m[1].toLowerCase()] || m[1].toLowerCase() + 's'}`,

@@ -786,9 +786,11 @@ try {
     await b.eval(`window.__SIA__.state.byRoute['fear-7'].completedDays.length === 7
       && window.__SIA__.state.byRoute['alone-7'].completedDays.length === 7`));
   const bothDone = await b.eval(text());
-  check('пройдена тема не видається за нову',
-    !has(bothDone, 'Інша тема') && has(bothDone, 'Пройдені теми'));
-  check('видно, що в першій темі вже пройдено сім днів', has(bothDone, 'Пройдено днів: 7'));
+  // Третя тема ще не пройдена, тож двері мусять лишатися дверима.
+  check('після двох тем пропонується третя, ще не пройдена',
+    has(bothDone, 'Інша тема') && has(bothDone, 'Хто я, коли всі попереду'));
+  check('пройдена тема показана як пройдена, а не як нова',
+    has(bothDone, 'Пройдено днів: 7'));
   await b.shot(SHOTS + '83-route2-complete.png', { full: true });
 
   // Повернення до першого маршруту не мусить нічого стерти. Перемикаємося
@@ -801,6 +803,145 @@ try {
   check('і прогрес другого теж на місці',
     await b.eval(`window.__SIA__.state.completedDays.length === 7
       && window.__SIA__.state.activeRoute === 'alone-7'`));
+
+  /* ═══════════════════════════════════════════
+     ТРЕТІЙ МАРШРУТ — «Хто я, коли всі попереду»
+     Проходимо дні 1–3 поспіль (повторення, рамка з ВЛАСНИМИ id слотів,
+     перша відкрита відповідь), далі показовим режимом відкриваємо день 7
+     і перевіряємо картку порівняння — день 3 до неї вже записаний.
+     ═══════════════════════════════════════════ */
+  await b.eval(clickText('Хто я, коли всі попереду', '.choice')); await wait(500);
+  const r3 = await b.eval(text());
+  check('третій маршрут відкрився',
+    await b.eval(`window.__SIA__.state.activeRoute === 'compare-7'`));
+  check('третій маршрут має власну обіцянку', has(r3, 'у чому ніхто не зізнається'));
+  check('прогрес третього порожній',
+    await b.eval(`(window.__SIA__.state.completedDays || []).length === 0`));
+  check('прогрес двох попередніх не втрачено',
+    await b.eval(`window.__SIA__.state.byRoute['fear-7'].completedDays.length === 7
+      && window.__SIA__.state.byRoute['alone-7'].completedDays.length === 7`));
+  check('усі сім днів написані — жодного «готується»', !has(r3, 'Ще готується'));
+  await b.shot(SHOTS + '84-route3-home.png', { full: true });
+
+  await b.eval(clickSel('.day.is-active')); await wait(450);
+  check('д1/м3: день 1 відкрився', await b.eval(`window.__SIA__.lesson.day === 1`));
+  check('д1/м3: це урок саме третього маршруту', has(await b.eval(text()), 'Міряти себе собою'));
+  await b.eval(clickText('Почати')); await wait(250);
+  await b.eval(clickText('Далі')); await wait(250);
+  check('д1/м3: 2 Коринтян 10 звірено', has(await b.eval(text()), 'міряють собою'));
+  await b.eval(clickText('Тепер англійською')); await wait(250);
+  check('д1/м3: BSB 2 Corinthians 10', has(await b.eval(text()), 'measure themselves by themselves'));
+  await b.shot(SHOTS + '85-route3-day1-scripture.png', { full: true });
+  for (const label of ['Далі', 'Далі', 'Далі']) { await b.eval(clickText(label)); await wait(250); }
+  await b.eval(clickText('Згоден, далі')); await wait(350);
+  check('д1/м3: екран повторення', has(await b.eval(text()), 'Фраза 1 з 3'));
+  await recordInto('.mic', 1500);
+  for (let i = 2; i <= 3; i++) {
+    await b.eval(clickText('Наступна фраза')); await wait(350);
+    await recordInto('.mic', 1300);
+  }
+  await b.eval(clickText('Завершити')); await wait(600);
+  check('д1/м3: урок завершено', has(await b.eval(text()), 'День 1 — пройдено'));
+
+  await b.eval(clickText('Далі: день 2')); await wait(500);
+  for (const label of ['Почати', 'Далі', 'Тепер англійською', 'Далі', 'Далі', 'Далі']) {
+    await b.eval(clickText(label)); await wait(250);
+  }
+  const tpl3 = await b.eval(text());
+  check('д2/м3: екран рамки', has(tpl3, 'Збери') && has(tpl3, 'Твоє речення'));
+  // Слоти цього маршруту звуться feeling/trigger — не так, як у двох
+  // попередніх. Саме на жорстко вписаних назвах слотів ми вже горіли.
+  check('д2/м3: варіанти обох слотів намальовані',
+    await b.eval(`document.querySelectorAll('.chip').length >= 8`));
+  await b.eval(clickText('behind', '.chip')); await wait(250);
+  await b.eval(clickText('people who started later', '.chip')); await wait(250);
+  check('д2/м3: речення зібралося',
+    has(await b.eval(text()), 'I feel behind when I see people who started later.'));
+  await b.shot(SHOTS + '86-route3-day2-template.png', { full: true });
+  await b.eval(clickText('Це моє речення')); await wait(300);
+  await b.eval(clickText('Згоден, далі')); await wait(350);
+  await recordInto('.mic', 2000);
+  await b.eval(clickText('Надіслати на розбір'));
+  await analysisReady(); await wait(250);
+  check('д2/м3: демо-текст саме третього маршруту',
+    (await b.eval(`window.__SIA__.lesson.transcript.text`)).includes('I feel myself small'));
+  await b.eval(clickText('Так, далі')); await wait(350);
+  // Перевіряємо правку з тих трьох, що реально показані: їх максимум три,
+  // і «I jealous» у цьому тексті не проходить у трійку за вагою.
+  check('д2/м3: спіймано «I feel myself»', has(await b.eval(text()), 'I feel'));
+  check('д2/м3: спіймано «looks like easy»', has(await b.eval(text()), 'looks easy'));
+  await b.eval(clickText('Показати природнішу версію')); await wait(350);
+  await b.eval(clickText('Далі')); await wait(300);
+  await b.eval(clickText('Зберегти мою фразу')); await wait(500);
+  check('д2/м3: урок завершено', has(await b.eval(text()), 'День 2 — пройдено'));
+
+  await b.eval(clickText('Далі: день 3')); await wait(500);
+  await b.eval(clickText('Почати')); await wait(250);
+  check('д3/м3: питання про те, з ким порівнюєш', has(await b.eval(text()), 'порівнюєш'));
+  await b.eval(clickText('Далі')); await wait(250);
+  check('д3/м3: Галатів 6 звірено', has(await b.eval(text()), 'досліджує діло своє'));
+  await b.eval(clickText('Тепер англійською')); await wait(250);
+  check('д3/м3: BSB Galatians 6', has(await b.eval(text()), 'test his own work'));
+  await b.eval(clickText('Далі')); await wait(250);
+  await walkOpenDay(3, {
+    shotPrefix: '87-route3-day3',
+    expectCorrection: 'better at',
+    expectInProof: ['compare myself to', 'keep thinking', 'it bothers me'],
+    nextLabel: 'Далі: день 4',
+    // У сирому тексті сказано «compare me», «better in», «keep to think»,
+    // «this is bother me» — помилкові форми ВСІХ трьох цілей дня. Жодна
+    // не сміє зарахуватися: правильна форма з'явилася тільки після правки.
+    expectUnused: ['betterat', 'keepthinking', 'bothersme'],
+  });
+  const cmpSecs3 = await b.eval(`window.__SIA__.state.lessons['3'].speechMs`);
+  check('д3/м3: тривалість записана в цьому маршруті', cmpSecs3 > 0, `${cmpSecs3} мс`);
+
+  // Показовий режим, щоб дійти до фіналу без решти днів: картка порівняння
+  // мусить узяти день 3 саме цього маршруту.
+  await b.eval(`location.hash='#/settings'`); await wait(400);
+  await b.eval(clickText('Відкрити всі готові дні')); await wait(400);
+  await b.eval(`location.hash='#/route'`); await wait(450);
+  await b.eval(`location.hash='#/lesson/7'`); await wait(500);
+  check('д7/м3: день 7 відкрився', await b.eval(`window.__SIA__.lesson.day === 7`));
+  const c7intro = await b.eval(text());
+  check('д7/м3: це монолог на півтори хвилини', has(c7intro, 'півтори хвилини'));
+  check('д7/м3: обіцяє порівняння з днем 3', has(c7intro, 'день 3'));
+  await b.eval(clickText('Почати')); await wait(250);
+  await b.eval(clickText('Далі')); await wait(250);
+  check('д7/м3: Псалом 138 (139) звірено', has(await b.eval(text()), 'виткав мене в утробі'));
+  check('д7/м3: показані обидві нумерації', has(await b.eval(text()), '138 (139)'));
+  await b.eval(clickText('Тепер англійською')); await wait(250);
+  check('д7/м3: BSB Psalm 139', has(await b.eval(text()), 'knit me together'));
+  await b.shot(SHOTS + '88-route3-day7-scripture.png', { full: true });
+  await b.eval(clickText('Далі')); await wait(250);
+  await walkOpenDay(7, {
+    shotPrefix: '89-route3-day7',
+    expectCorrection: 'used to think',
+    expectInProof: ['compare myself to', 'my own path'],
+    // Дні 4–6 пропущені показовим режимом, тож кнопка веде не «до
+    // підсумків», а назад до першого пропущеного дня. Це і є чесна
+    // поведінка: маршрут не пройдено, і застосунок не вдає протилежне.
+    nextLabel: 'Далі: день 4',
+    expectUsed: ['whenistarted', 'ownpath'],
+    // У сирому тексті сказано «I used to thought» — помилкова форма.
+    // Правильна з'являється лише після правки, тож зараховувати її не
+    // можна: метрика рахується по тому, що людина сказала, а не по тому,
+    // що з цього зробив розбір.
+    expectUnused: ['usedtothink'],
+    checkBottomReachable: true,
+  });
+  const c7done = await b.eval(text());
+  check('д7/м3: є блок порівняння «День 3 → День 7»', has(c7done, 'День 3 → День 7'));
+  check('д7/м3: порівняння взяло дані ТРЕТЬОГО маршруту',
+    !has(c7done, 'Дані дня 3 не знайдені'));
+  // Показовий режим дозволив перестрибнути дні 4–6, тож маршрут НЕ
+  // пройдено — і екран не сміє стверджувати протилежне поруч із чотирма
+  // засвіченими крапками з семи.
+  check('д7/м3: пропущені дні не видаються за пройдені',
+    !has(c7done, 'Маршрут пройдено повністю'));
+  check('д7/м3: показано чесний рахунок днів', has(c7done, 'із 7 днів'));
+  check('д7/м3: ведемо назад до першого пропущеного дня', has(c7done, 'день 4'));
+  await b.shot(SHOTS + '90-route3-day7-comparison.png', { full: true });
 
   /* ═══════════ Налаштування й видалення ═══════════ */
   await b.eval(`location.hash='#/settings'`); await wait(400);

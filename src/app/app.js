@@ -206,16 +206,27 @@ function deleteRecording() {
 function lessonCtx(lesson) {
   const SEQ = stepsOf(lesson);
   const done = state.completedDays || [];
-  const upcoming = builtDays(state.activeRoute).find(d => d > lesson.day);
+
+  // «Пройдено повністю» рахується з реально пройдених днів, а не з номера
+  // поточного. Раніше будь-який сьомий день оголошував маршрут завершеним:
+  // людина, яка увімкнула показовий режим і відкрила фінал, бачила «усі 7
+  // днів» поруч із чотирма засвіченими крапками. Два твердження на одному
+  // екрані, і одне з них брехня.
+  const all = builtDays(state.activeRoute);
+  const doneNow = new Set([...done, lesson.day]);
+  const remaining = all.filter(d => !doneNow.has(d));
+  // Наступний — найближчий непройдений попереду; якщо попереду немає,
+  // але дірки лишилися, ведемо назад до першої з них.
+  const upcoming = remaining.find(d => d > lesson.day) || remaining[0];
   return {
     ls, lesson, mode: state.mode || 'open', tts: providers.tts, providerMode: providers.mode,
     rerender: render,
     completedDays: done,
     savedPhrases: state.savedPhrases || [],
     lessonsState: state.lessons || {},
-    routeNote: upcoming
-      ? `Пройдено ${new Set([...done, lesson.day]).size} із 7 днів. Наступний — день ${upcoming}.`
-      : `Маршрут пройдено повністю — усі 7 днів.`,
+    routeNote: remaining.length === 0
+      ? `Маршрут пройдено повністю — усі ${all.length} днів.`
+      : `Пройдено ${doneNow.size} із ${all.length} днів. Наступний — день ${upcoming}.`,
     nextDayLabel: upcoming ? `Далі: день ${upcoming}` : 'До підсумків маршруту',
     onFinish: () => {
       providers.tts.stop();

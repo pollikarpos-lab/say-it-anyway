@@ -5,6 +5,8 @@
 export const LESSON_DAY7 = {
   day: 7,
   kind: 'monologue',
+  // Текст обіцяє «60–90 секунд» — межа стоїть поруч із цією обіцянкою.
+  maxRecordingMs: 90_000,
   passageId: 'psa26.1-3',
   title: 'Скажи вголос',
   steps: ['intro', 'question', 'scripture-uk', 'scripture-en', 'context', 'phrases', 'sample',

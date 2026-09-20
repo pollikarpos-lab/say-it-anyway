@@ -12,6 +12,13 @@ import { LESSON_ALONE4 } from './lesson-alone4.js';
 import { LESSON_ALONE5 } from './lesson-alone5.js';
 import { LESSON_ALONE6 } from './lesson-alone6.js';
 import { LESSON_ALONE7 } from './lesson-alone7.js';
+import { LESSON_CMP1 } from './lesson-cmp1.js';
+import { LESSON_CMP2 } from './lesson-cmp2.js';
+import { LESSON_CMP3 } from './lesson-cmp3.js';
+import { LESSON_CMP4 } from './lesson-cmp4.js';
+import { LESSON_CMP5 } from './lesson-cmp5.js';
+import { LESSON_CMP6 } from './lesson-cmp6.js';
+import { LESSON_CMP7 } from './lesson-cmp7.js';
 import { DEFAULT_ROUTE_ID } from './routes.js';
 
 // Уроки за маршрутами. Ключ верхнього рівня — id маршруту, далі номер дня.
@@ -23,6 +30,10 @@ export const BY_ROUTE = {
   'alone-7': {
     1: LESSON_ALONE1, 2: LESSON_ALONE2, 3: LESSON_ALONE3, 4: LESSON_ALONE4,
     5: LESSON_ALONE5, 6: LESSON_ALONE6, 7: LESSON_ALONE7,
+  },
+  'compare-7': {
+    1: LESSON_CMP1, 2: LESSON_CMP2, 3: LESSON_CMP3, 4: LESSON_CMP4,
+    5: LESSON_CMP5, 6: LESSON_CMP6, 7: LESSON_CMP7,
   },
 };
 

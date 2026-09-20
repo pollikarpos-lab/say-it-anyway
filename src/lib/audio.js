@@ -2,6 +2,9 @@
 // Аудіо живе тільки в пам'яті вкладки (Blob). За замовчуванням воно
 // видаляється одразу після транскрипції — див. privacy.keepAudio.
 
+// Межа за замовчуванням. День-монолог передає свою — див. maxRecordingMs
+// в уроці. Число живе поруч із текстом, який його обіцяє: інакше текст
+// каже «півтори хвилини», а код обриває на шістдесятій секунді.
 export const MAX_RECORDING_MS = 60_000;
 
 export function micSupported() {
@@ -67,7 +70,7 @@ function pickMime() {
 /**
  * Створює рекордер. onLevel(0..1) — для хвилі, onTick(ms) — для таймера.
  */
-export function createRecorder({ onLevel, onTick, onAutoStop } = {}) {
+export function createRecorder({ onLevel, onTick, onAutoStop, maxMs = MAX_RECORDING_MS } = {}) {
   let stream = null, rec = null, chunks = [], startedAt = 0, raf = 0, timer = 0;
   let ctx = null, analyser = null, data = null, stopped = false;
 
@@ -117,7 +120,7 @@ export function createRecorder({ onLevel, onTick, onAutoStop } = {}) {
     timer = setInterval(() => {
       const ms = Date.now() - startedAt;
       onTick && onTick(ms);
-      if (ms >= MAX_RECORDING_MS && !stopped) { stopped = true; onAutoStop && onAutoStop(); }
+      if (ms >= maxMs && !stopped) { stopped = true; onAutoStop && onAutoStop(); }
     }, 100);
   }
 
@@ -128,7 +131,7 @@ export function createRecorder({ onLevel, onTick, onAutoStop } = {}) {
         cleanup();
         const type = rec.mimeType || 'audio/webm';
         const blob = new Blob(chunks, { type });
-        resolve({ blob, durationMs: Math.min(Date.now() - startedAt, MAX_RECORDING_MS), mime: type });
+        resolve({ blob, durationMs: Math.min(Date.now() - startedAt, maxMs), mime: type });
       };
       if (rec.state === 'inactive') finish();
       else { rec.onstop = finish; try { rec.stop(); } catch { finish(); } }

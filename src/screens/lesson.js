@@ -445,9 +445,13 @@ function recordStep(ctx, frame) {
       bars[i].style.opacity = String(0.4 + v * 0.6);
     }
   };
+  // Межа береться з уроку: день-монолог обіцяє довшу відповідь і мусить її
+  // дати. Підпис під таймером рахується з того ж числа, щоб не розійтися.
+  const maxMs = L.maxRecordingMs || MAX_RECORDING_MS;
   const setTime = (ms) => {
-    timerEl.replaceChildren(document.createTextNode(fmtTime(ms)), h('small', ' / 1:00'));
-    limitFill.style.width = Math.min(100, (ms / MAX_RECORDING_MS) * 100) + '%';
+    timerEl.replaceChildren(document.createTextNode(fmtTime(ms)),
+      h('small', ' / ' + fmtTime(maxMs)));
+    limitFill.style.width = Math.min(100, (ms / maxMs) * 100) + '%';
   };
 
   async function stop() {
@@ -468,8 +472,8 @@ function recordStep(ctx, frame) {
     hint.textContent = '';
     try {
       recorder = createRecorder({
-        onLevel: setLevel, onTick: setTime,
-        onAutoStop: () => { hint.textContent = 'Хвилина вийшла — запис зупинено.'; stop(); },
+        onLevel: setLevel, onTick: setTime, maxMs,
+        onAutoStop: () => { hint.textContent = 'Час вийшов — запис зупинено.'; stop(); },
       });
       await recorder.start();
       track('microphone_permission_granted');
@@ -902,8 +906,19 @@ function completeStep(ctx, page) {
 
 /* ---------------- утиліти ---------------- */
 
+/**
+ * Ділить текст на речення, ЗАЛИШАЮЧИ крапку в кінці кожного.
+ *
+ * Написано через match, а не через split із lookbehind, і це не стиль.
+ * Lookbehind у регулярці — синтаксична помилка для Safari до 16.4, а
+ * синтаксична помилка в регулярному виразі валить УВЕСЬ модуль ще на
+ * розборі файлу. Тобто один символ тут гасив би не цю функцію, а весь
+ * екран уроку — на кожному старшому iPhone, мовчки й без жодного сліду
+ * в наших тестах, бо headless Chromium lookbehind розуміє.
+ */
 export function splitSentences(text) {
-  return String(text || '').split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(s => s.length > 8);
+  const parts = String(text || '').match(/[^.!?]+[.!?]*/g) || [];
+  return parts.map(s => s.trim()).filter(s => s.length > 8);
 }
 function plural(n, one, few, many) {
   const m10 = n % 10, m100 = n % 100;

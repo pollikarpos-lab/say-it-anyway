@@ -54,3 +54,38 @@ test('контакти допомоги статичні й непорожні',
     assert.ok(r.name && r.contact && r.region);
   }
 });
+
+/* ── Сумісність із Safari: lookbehind у регулярках ── */
+
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+function jsFilesIn(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) jsFilesIn(full, out);
+    else if (name.endsWith('.js')) out.push(full);
+  }
+  return out;
+}
+
+test('у коді, який іде в браузер, немає lookbehind', () => {
+  // Правило було записане в CLAUDE.md, але його ніщо не перевіряло — і
+  // lookbehind тихо оселився в splitSentences у src/screens/lesson.js.
+  //
+  // Ціна помилки непропорційна: `(?<=…)` — це СИНТАКСИЧНА помилка для
+  // Safari до 16.4, а синтаксична помилка в регулярці валить увесь модуль
+  // на розборі файлу. Один символ гасив би не одну функцію, а цілий екран
+  // уроку, на кожному старшому iPhone — і жоден наш тест цього не бачив,
+  // бо headless Chromium lookbehind розуміє.
+  //
+  // Названі групи `(?<name>…)` дозволені: їх Safari підтримує з 11.1.
+  const offenders = [];
+  for (const file of [...jsFilesIn('src'), ...jsFilesIn('worker')]) {
+    const src = readFileSync(file, 'utf8');
+    src.split('\n').forEach((line, i) => {
+      if (/\(\?<[=!]/.test(line)) offenders.push(`${file}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(offenders, [], 'lookbehind знайдено тут: ' + offenders.join(', '));
+});

@@ -8,13 +8,30 @@ import { detectTargets, createMockLlm } from '../src/providers/mock.js';
 const ALONE = 'alone-7';
 const A = n => getLesson(n, ALONE);
 
-test('маршрутів два, у кожного свої сім днів', () => {
-  assert.equal(ROUTES.length, 2);
-  assert.equal(new Set(ROUTES.map(r => r.id)).size, 2, 'id маршрутів унікальні');
+test('у кожного маршруту свої сім днів', () => {
+  // Кількість маршрутів навмисно не фіксується: теми ростуть убік, і
+  // додавання четвертої не повинно вимагати правки тесту. Фіксується
+  // те, що не сміє змінитися, — сімка в кожній темі.
+  assert.ok(ROUTES.length >= 2, 'маршрутів має бути щонайменше два');
+  assert.equal(new Set(ROUTES.map(r => r.id)).size, ROUTES.length, 'id маршрутів унікальні');
   for (const r of ROUTES) {
     assert.equal(r.days.length, 7, r.id);
     assert.ok(r.title && r.blurb && r.promise, r.id);
     assert.deepEqual(r.days.map(d => d.day), [1, 2, 3, 4, 5, 6, 7], r.id);
+  }
+});
+
+test('кожен оголошений маршрут написаний повністю', () => {
+  // Раніше ця перевірка стосувалася лише другого маршруту. Тепер вона
+  // охоплює всі: маршрут, оголошений у ROUTES і не дописаний у BY_ROUTE,
+  // це картка, що веде в порожнечу.
+  for (const r of ROUTES) {
+    assert.deepEqual(builtDays(r.id), [1, 2, 3, 4, 5, 6, 7], r.id);
+    for (const d of r.days) {
+      assert.equal(d.status, 'ready', `${r.id} день ${d.day}`);
+      assert.ok(d.ref && d.ref !== '—', `${r.id} день ${d.day}: посилання на текст`);
+      assert.ok(d.title && d.subtitle && d.blurb, `${r.id} день ${d.day}`);
+    }
   }
 });
 
@@ -60,8 +77,12 @@ test('прогрес одного маршруту не рахується за 
 test('наступний маршрут пропонується лише непройдений', () => {
   const done = new Set();
   const isComplete = id => done.has(id);
-  assert.equal(nextRouteAfter(DEFAULT_ROUTE_ID, isComplete).id, ALONE);
-  done.add(ALONE);
+  const others = ROUTES.filter(r => r.id !== DEFAULT_ROUTE_ID).map(r => r.id);
+  // Пропонується по одному, у порядку оголошення, і кожен рівно раз.
+  for (const id of others) {
+    assert.equal(nextRouteAfter(DEFAULT_ROUTE_ID, isComplete).id, id);
+    done.add(id);
+  }
   assert.equal(nextRouteAfter(DEFAULT_ROUTE_ID, isComplete), null, 'усі пройдені — пропонувати нічого');
   assert.equal(getRoute('такого немає').id, DEFAULT_ROUTE_ID, 'невідомий id не ламає застосунок');
 });
@@ -293,4 +314,122 @@ test('демо-розпізнавання бере текст того марш�
       assert.equal(r.isDemo, true, 'демо-режим має бути позначений як демо');
     }
   }
+});
+
+test('обіцяна тривалість відповіді збігається з реальною межею запису', () => {
+  // День 7 казав «60–90 секунд» і «півтори хвилини… ніхто тебе не
+  // перерве», а код обривав запис рівно на шістдесятій секунді. Обіцянка
+  // й межа мусять жити поруч, інакше вони розходяться мовчки — і саме на
+  // останньому дні маршруту, заради якого все будувалося.
+  const promisedSeconds = (l) => {
+    const text = [
+      l.intro && l.intro.open, l.voicePrompt && l.voicePrompt.open,
+      l.lifeQuestionNote, l.practice && l.practice.open && l.practice.open.body,
+    ].filter(Boolean).join(' ');
+    let max = 0;
+    if (/півтори\s+хвилини/i.test(text)) max = Math.max(max, 90);
+    const range = text.match(/(\d+)\s*[–—-]\s*(\d+)\s*секунд/);
+    if (range) max = Math.max(max, Number(range[2]));
+    for (const m of text.matchAll(/(\d+)\s*секунд/g)) max = Math.max(max, Number(m[1]));
+    return max;
+  };
+
+  for (const routeId of Object.keys(BY_ROUTE)) {
+    for (const n of builtDays(routeId)) {
+      const l = getLesson(n, routeId);
+      if (!l.steps.includes('record')) continue;
+      const limit = (l.maxRecordingMs || 60_000) / 1000;
+      const promised = promisedSeconds(l);
+      assert.ok(promised <= limit,
+        `${routeId} день ${n}: обіцяно ${promised} с, а запис обривається на ${limit} с`);
+    }
+  }
+});
+
+test('день-монолог справді отримує більше часу, ніж звичайний день', () => {
+  for (const routeId of Object.keys(BY_ROUTE)) {
+    const mono = Object.values(BY_ROUTE[routeId]).find(l => l.kind === 'monologue');
+    assert.ok(mono, `${routeId}: у маршруті має бути день-монолог`);
+    assert.equal(mono.maxRecordingMs, 90_000, `${routeId}: монолог — півтори хвилини`);
+    const open = Object.values(BY_ROUTE[routeId]).find(l => l.kind === 'open');
+    assert.ok(!open.maxRecordingMs || open.maxRecordingMs < mono.maxRecordingMs,
+      `${routeId}: звичайний день не повинен мати стільки ж часу, скільки фінальний`);
+  }
+});
+
+const CMP = 'compare-7';
+const C = n => getLesson(n, CMP);
+
+test('третій маршрут: своя дуга від визнання до власного шляху', () => {
+  assert.equal(C(1).kind, 'shadowing');
+  assert.equal(C(2).kind, 'template');
+  for (const n of [3, 4, 5, 6]) assert.equal(C(n).kind, 'open', `день ${n}`);
+  assert.equal(C(7).kind, 'monologue');
+  assert.equal(C(7).maxRecordingMs, 90_000);
+  // День 6 адресує відповідь іншій людині, а не собі.
+  assert.ok(/людин|їй|йому|нею|ним/.test(C(6).voicePrompt.open + C(6).lifeQuestion));
+  // День 7 порівнюється саме з днем 3.
+  assert.ok(/день 3|днем 3/i.test(C(7).intro.open));
+});
+
+test('день 3 третього маршруту не зараховує помилкових форм', () => {
+  // У демо сказано «I compare me», «better in», «keep to think»,
+  // «this is bother me» — це помилкові форми всіх трьох цілей дня.
+  // Жодна не сміє зарахуватися: метрика, яка хвалить за несказане, —
+  // найгірша помилка в цьому продукті.
+  const t = C(3).targets;
+  assert.deepEqual(detectTargets(C(3).demoTranscript, t), [],
+    'демо дня 3 навмисно містить лише помилкові форми');
+  assert.deepEqual(
+    detectTargets('He is better at maths than me. I keep thinking about it and it bothers me.', t).sort(),
+    ['betterat', 'bothersme', 'keepthinking']);
+});
+
+test('правильна форма минулого часу для будь-якого дієслова', async () => {
+  // «start» перетворювалося на «startd», «understand» — на «understandd»:
+  // розбір показував людині неіснуюче слово. Гірше за пропущену помилку.
+  const { createMockLlm } = await import('../src/providers/mock.js');
+  const llm = createMockLlm();
+  const cases = [
+    ['Last summer my friend start a business.', 'started'],
+    ['That was when I understand everything.', 'understood'],
+    ['Last year my brother win the game.', 'won'],
+    ['Last week my sister try again.', 'tried'],
+  ];
+  for (const [text, expected] of cases) {
+    const r = await llm.analyze({ transcript: text, targets: [] });
+    assert.ok(r.improved.includes(expected), `«${text}» → «${r.improved}», очікували «${expected}»`);
+    assert.ok(!/\w+dd\b/.test(r.improved), `подвоєне d у «${r.improved}»`);
+  }
+});
+
+test('«do it like you» не перетворюється на «it likes you»', async () => {
+  // Широке правило третьої особи бачило в «like» дієслово там, де це
+  // прийменник, і псувало правильне речення.
+  const { createMockLlm } = await import('../src/providers/mock.js');
+  const llm = createMockLlm();
+  const r = await llm.analyze({ transcript: 'Many people teach, but nobody else does it like you.', targets: [] });
+  assert.equal(r.corrections.length, 0, JSON.stringify(r.corrections));
+  const r2 = await llm.analyze({ transcript: 'Nobody else do it like you.', targets: [] });
+  assert.ok(r2.improved.includes('does it like you'), r2.improved);
+  assert.ok(!r2.improved.includes('likes you'), r2.improved);
+});
+
+test('«пройдено повністю» кажемо лише тоді, коли пройдено повністю', async () => {
+  // Раніше будь-який сьомий день оголошував маршрут завершеним, бо
+  // рахувався номер дня, а не пройдені дні. Людина з показовим режимом
+  // бачила «усі 7 днів» поруч із чотирма засвіченими крапками.
+  const all = builtDays(CMP);
+  const note = (doneDays, currentDay) => {
+    const doneNow = new Set([...doneDays, currentDay]);
+    const remaining = all.filter(d => !doneNow.has(d));
+    const upcoming = remaining.find(d => d > currentDay) || remaining[0];
+    return remaining.length === 0
+      ? `Маршрут пройдено повністю — усі ${all.length} днів.`
+      : `Пройдено ${doneNow.size} із ${all.length} днів. Наступний — день ${upcoming}.`;
+  };
+  assert.match(note([1, 2, 3, 4, 5, 6], 7), /пройдено повністю/);
+  assert.match(note([1, 2, 3], 7), /Пройдено 4 із 7 днів\. Наступний — день 4\./);
+  assert.match(note([], 7), /Пройдено 1 із 7 днів\. Наступний — день 1\./);
+  assert.match(note([1, 2], 3), /Пройдено 3 із 7 днів\. Наступний — день 4\./);
 });

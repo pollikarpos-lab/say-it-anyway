@@ -6,6 +6,8 @@ export const LESSON_ALONE7 = {
   route: 'alone-7',
   day: 7,
   kind: 'monologue',
+  // Текст обіцяє «півтори хвилини» — межа стоїть поруч із цією обіцянкою.
+  maxRecordingMs: 90_000,
   passageId: 'heb11.13-16',
   title: 'Де тепер дім',
   steps: ['intro', 'question', 'scripture-uk', 'scripture-en', 'context', 'phrases', 'sample',
