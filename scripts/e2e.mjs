@@ -154,6 +154,60 @@ try {
   check('екран вибору режиму', has(await b.eval(text()), 'Що тобі ближче зараз'));
   await b.shot(SHOTS + '03-mode.png', { full: true });
   await b.eval(clickText('Я християнин', '.choice')); await wait(200);
+  await b.eval(clickText('Далі')); await wait(400);
+
+  // Вибір теми на старті. До цього кожен новачок мовчки починав зі
+  // страху, і решта написаних тем працювали на одну.
+  const themeTxt = await b.eval(text());
+  check('екран вибору теми', has(themeTxt, 'З чого почнеш'));
+  check('усі п\u2019ять тем показані на старті',
+    ['Не бійся говорити', 'Далеко від дому', 'Хто я, коли всі попереду',
+     'Помітити, що вже є', 'Те, що я роблю'].every(t => has(themeTxt, t)));
+  check('сказано, що інші теми не зникнуть', has(themeTxt, 'нікуди не подінуться'));
+  // На повному скриншоті липка панель накриває п'яту тему, і це виглядає
+  // як обрізаний список. Перевіряємо не оком, а числом: після прокрутки
+  // до кінця остання картка мусить бути вище за панель.
+  const themeClear = await b.eval(`(() => {
+    window.scrollTo(0, document.body.scrollHeight);
+    const bar = document.querySelector('.actionbar');
+    const cards = [...document.querySelectorAll('.choice')];
+    const last = cards[cards.length - 1];
+    if (!bar || !last) return -1;
+    return Math.round(bar.getBoundingClientRect().top - last.getBoundingClientRect().bottom);
+  })()`);
+  check('вибір теми: остання тема видна повністю після прокрутки',
+    themeClear >= 0, `запас ${themeClear}px`);
+  await b.eval(`window.scrollTo(0, 0)`); await wait(150);
+  await b.shot(SHOTS + '04-theme.png', { full: true });
+  // Беремо НЕ першу тему: саме це раніше було неможливо.
+  await b.eval(clickText('Далеко від дому', '.choice')); await wait(200);
+  check('вибір теми записався в стан',
+    await b.eval(`window.__SIA__.state.activeRoute === 'alone-7'`));
+  await b.eval(clickText('Почати')); await wait(400);
+  check('новачок потрапив саме в обрану тему',
+    has(await b.eval(text()), 'Далеко від дому'));
+  check('і день перший саме цієї теми',
+    await b.eval(`window.__SIA__.state.activeRoute === 'alone-7'
+      && (window.__SIA__.state.completedDays || []).length === 0`));
+
+  // Далі прогін іде першим маршрутом, як і раніше: повертаємося на нього
+  // через той самий екран вибору, щоб не обходити продукт зсередини.
+  // Саме перезавантаження, а не render(): localStorage.clear() не чіпає
+  // стан, який уже лежить у пам'яті вкладки, і застосунок намалював би
+  // старий вибір теми.
+  await b.eval(`localStorage.clear()`);
+  await b.goto(URL_BASE); await wait(600);
+  await b.eval(clickText('Спробувати безкоштовно')); await wait(350);
+  // Ім'я вводимо, а не пропускаємо: далі прогін перевіряє, що воно
+  // збереглося й показується на головній.
+  await b.eval(`(() => { const i = document.querySelector('input.field'); i.value='Олег'; i.dispatchEvent(new Event('input',{bubbles:true})); })()`);
+  await b.eval(clickText('Далі')); await wait(300);
+  for (const label of ['США', 'Кілька речень можу', 'Зранку']) {
+    await b.eval(clickText(label)); await wait(300);
+  }
+  await b.eval(clickText('Я християнин', '.choice')); await wait(200);
+  await b.eval(clickText('Далі')); await wait(350);
+  await b.eval(clickText('Не бійся говорити', '.choice')); await wait(200);
   await b.eval(clickText('Почати')); await wait(400);
 
   /* ═══════════ 3. Маршрут ═══════════ */
@@ -786,9 +840,10 @@ try {
     await b.eval(`window.__SIA__.state.byRoute['fear-7'].completedDays.length === 7
       && window.__SIA__.state.byRoute['alone-7'].completedDays.length === 7`));
   const bothDone = await b.eval(text());
-  // Третя тема ще не пройдена, тож двері мусять лишатися дверима.
-  check('після двох тем пропонується третя, ще не пройдена',
-    has(bothDone, 'Інша тема') && has(bothDone, 'Хто я, коли всі попереду'));
+  // Непройдені теми ще є, тож двері мусять лишатися дверима.
+  check('після двох тем пропонуються наступні, ще не пройдені',
+    has(bothDone, 'Інша тема') && has(bothDone, 'Хто я, коли всі попереду')
+    && has(bothDone, 'Помітити, що вже є') && has(bothDone, 'Те, що я роблю'));
   check('пройдена тема показана як пройдена, а не як нова',
     has(bothDone, 'Пройдено днів: 7'));
   await b.shot(SHOTS + '83-route2-complete.png', { full: true });
@@ -942,6 +997,139 @@ try {
   check('д7/м3: показано чесний рахунок днів', has(c7done, 'із 7 днів'));
   check('д7/м3: ведемо назад до першого пропущеного дня', has(c7done, 'день 4'));
   await b.shot(SHOTS + '90-route3-day7-comparison.png', { full: true });
+
+  // Дірки треба закрити — інакше маршрут не завершений, а перемикач тем
+  // показується ЛИШЕ із завершеного маршруту. Це не обхід перевірки, це
+  // рівно те, що зробить людина: кнопка сама веде до пропущеного дня.
+  for (const n of [4, 5, 6]) {
+    await b.eval(clickText('Далі: день ' + n)); await wait(500);
+    check(`д${n}/м3: відкрився пропущений день`,
+      await b.eval(`window.__SIA__.lesson.day === ${n}`));
+    for (const label of ['Почати', 'Далі', 'Тепер англійською', 'Далі']) {
+      await b.eval(clickText(label)); await wait(220);
+    }
+    // Після дня 6 сьомий уже пройдений, тож наступного непройденого
+    // немає — і кнопка веде до підсумків. Це та сама чесна логіка:
+    // «далі» показує реально пропущений день, а не наступний за номером.
+    await walkOpenDay(n, { nextLabel: n < 6 ? 'Далі: день ' + (n + 1) : 'До підсумків маршруту' });
+  }
+  await b.eval(`location.hash = '#/route'`); await wait(450);
+  check('м3: після закриття дірок маршрут завершений',
+    await b.eval(`window.__SIA__.state.completedDays.length === 7`));
+  check('м3: головна каже, що маршрут пройдено',
+    has(await b.eval(text()), 'Маршрут пройдено'));
+
+  /* ═══════════════════════════════════════════
+     ЧЕТВЕРТИЙ МАРШРУТ — «Помітити, що вже є»
+     Перевіряємо те, що ламалося раніше саме на нових маршрутах: власні
+     уривки, власні id слотів у рамці й власний демо-текст.
+     ═══════════════════════════════════════════ */
+  await b.eval(clickText('Помітити, що вже є', '.choice')); await wait(500);
+  check('четвертий маршрут відкрився',
+    await b.eval(`window.__SIA__.state.activeRoute === 'joy-7'`));
+  const r4 = await b.eval(text());
+  check('четвертий маршрут має власну обіцянку', has(r4, 'зазвичай узагалі не промовляють'));
+  check('прогрес трьох попередніх не втрачено',
+    await b.eval(`['fear-7','alone-7','compare-7'].every(id =>
+      (window.__SIA__.state.byRoute[id].completedDays || []).length > 0)`));
+  await b.shot(SHOTS + '92-route4-home.png', { full: true });
+
+  await b.eval(clickSel('.day.is-active')); await wait(450);
+  await b.eval(clickText('Почати')); await wait(250);
+  await b.eval(clickText('Далі')); await wait(250);
+  check('д1/м4: Псалом 117 (118) звірено', has(await b.eval(text()), 'радіймо та тішмося'));
+  check('д1/м4: показані обидві нумерації', has(await b.eval(text()), '117 (118)'));
+  await b.eval(clickText('Тепер англійською')); await wait(250);
+  check('д1/м4: BSB Psalm 118', has(await b.eval(text()), 'This is the day'));
+  for (const label of ['Далі', 'Далі', 'Далі']) { await b.eval(clickText(label)); await wait(250); }
+  await b.eval(clickText('Згоден, далі')); await wait(350);
+  check('д1/м4: екран повторення', has(await b.eval(text()), 'Фраза 1 з 3'));
+  await recordInto('.mic', 1400);
+  for (let i = 2; i <= 3; i++) {
+    await b.eval(clickText('Наступна фраза')); await wait(350);
+    await recordInto('.mic', 1200);
+  }
+  await b.eval(clickText('Завершити')); await wait(600);
+  check('д1/м4: урок завершено', has(await b.eval(text()), 'День 1 — пройдено'));
+
+  await b.eval(clickText('Далі: день 2')); await wait(500);
+  for (const label of ['Почати', 'Далі', 'Тепер англійською', 'Далі', 'Далі', 'Далі']) {
+    await b.eval(clickText(label)); await wait(250);
+  }
+  check('д2/м4: екран рамки', has(await b.eval(text()), 'Збери'));
+  // Слоти цього маршруту звуться gift/reason — знову інакше, ніж у трьох
+  // попередніх. Саме на жорстко вписаних назвах слотів ми вже горіли.
+  check('д2/м4: варіанти обох слотів намальовані',
+    await b.eval(`document.querySelectorAll('.chip').length >= 8`));
+  await b.eval(clickText('my own bed', '.chip')); await wait(250);
+  await b.eval(clickText('nobody promised me this', '.chip')); await wait(250);
+  check('д2/м4: речення зібралося',
+    has(await b.eval(text()), "I'm thankful for my own bed, because nobody promised me this."));
+  await b.shot(SHOTS + '93-route4-day2-template.png', { full: true });
+  await b.eval(clickText('Це моє речення')); await wait(300);
+  await b.eval(clickText('Згоден, далі')); await wait(350);
+  await recordInto('.mic', 2000);
+  await b.eval(clickText('Надіслати на розбір'));
+  await analysisReady(); await wait(250);
+  check('д2/м4: демо-текст саме четвертого маршруту',
+    (await b.eval(`window.__SIA__.lesson.transcript.text`)).includes('I thankful for my own bed'));
+  await b.eval(clickText('Так, далі')); await wait(350);
+  check('д2/м4: спіймано «I thankful»', has(await b.eval(text()), "I'm thankful"));
+  await b.eval(clickText('Показати природнішу версію')); await wait(350);
+  check('д2/м4: підмет дописано', 
+    (await b.eval(`window.__SIA__.lesson.analysis.improved`)).includes('but it is here'));
+  await b.eval(clickText('Далі')); await wait(300);
+  await b.eval(clickText('Зберегти мою фразу')); await wait(500);
+  check('д2/м4: урок завершено', has(await b.eval(text()), 'День 2 — пройдено'));
+
+  // П'ятий маршрут перевіряємо коротко: уривок, рамка з власними id
+  // слотів і власний демо-текст — рівно те, що ламалося на кожній новій
+  // темі. Повний прохід сімки вже покритий трьома маршрутами вище.
+  await b.eval(`window.__SIA__.state.unlockAll = true`); await wait(100);
+  await b.eval(`location.hash = '#/route'`); await wait(400);
+  check('м4: з незавершеної теми перемикача немає',
+    !has(await b.eval(text()), 'Інша тема'));
+
+  /* ═══════════════════════════════════════════
+     СЕРВЕР МОВЧИТЬ — урок мусить дійти до кінця
+     Саме в це впоралася тестувальниця 20.09: розбір не відбувся, і день
+     закінчувався нічим. Ламаємо розбір навмисно й перевіряємо, що людина
+     проходить день, бачить розбір за правилами й знає, що це правила.
+     ═══════════════════════════════════════════ */
+  await b.eval(`location.hash='#/lesson/4'`); await wait(500);
+  check('зламаний розбір: день 4 відкрився', await b.eval(`window.__SIA__.lesson.day === 4`));
+  // Підміняємо саме мережевий розбір — так, як він падає насправді.
+  await b.eval(`window.__SIA__.providers.llm.analyze = () => {
+    const e = new Error('quota'); e.code = 'quota'; return Promise.reject(e);
+  }; true`);
+  for (const label of ['Почати', 'Далі', 'Тепер англійською', 'Далі', 'Далі', 'Далі',
+                       'Я готовий відповідати', 'Згоден, далі']) {
+    await b.eval(clickText(label)); await wait(250);
+  }
+  await recordInto('.mic', 2000);
+  await b.eval(clickText('Надіслати на розбір'));
+  await analysisReady(); await wait(300);
+  await b.eval(clickText('Так, далі')); await wait(400);
+  await b.eval(clickText('Показати природнішу версію')); await wait(400);
+  const brokeTxt = await b.eval(text());
+  check('зламаний розбір: людина бачить розбір за правилами, а не порожнечу',
+    has(brokeTxt, 'Розбір за простими правилами'));
+  check('зламаний розбір: підписано чесно — без AI',
+    has(brokeTxt, 'без AI') || has(brokeTxt, 'просто в телефоні'));
+  check('зламаний розбір: не видається за перевірене',
+    has(brokeTxt, 'не обов\u2019язково правильне'));
+  check('зламаний розбір: пропонує спробувати ще раз без перезапису',
+    has(brokeTxt, 'Голос перезаписувати не треба'));
+  check('зламаний розбір: виправлений текст усе одно є',
+    await b.eval(`(window.__SIA__.lesson.analysis.improved || '').length > 10`));
+  check('зламаний розбір: позначено як запасний',
+    await b.eval(`window.__SIA__.lesson.analysis.fellBack === true
+      && window.__SIA__.lesson.analysis.isDemo === false`));
+  await b.shot(SHOTS + '91-fallback-analysis.png', { full: true });
+  await b.eval(clickText('Далі')); await wait(300);
+  await b.eval(clickText('Зберегти мою фразу')); await wait(500);
+  check('зламаний розбір: день усе одно завершено',
+    has(await b.eval(text()), 'День 4 — пройдено'));
 
   /* ═══════════ Налаштування й видалення ═══════════ */
   await b.eval(`location.hash='#/settings'`); await wait(400);

@@ -1,6 +1,7 @@
 import { h } from '../lib/dom.js';
 import { topbar, steps, actionbar } from '../app/ui.js';
 import { track } from '../lib/analytics.js';
+import { ROUTES } from '../content/routes.js';
 
 const QUESTIONS = [
   {
@@ -116,10 +117,48 @@ export function ModeScreen({ value, onPick, onBack, onDone, index, total }) {
         'Третій режим — «просто хочу англійську» — у цій версії свідомо не реалізований. Він вимагає повністю нейтрального контенту, тобто окремої версії уроків.'),
     )),
     actionbar(
+      h('button.btn.btn--primary', { type: 'button', disabled: !value, onclick: onDone }, 'Далі'),
+    ),
+  );
+}
+
+/**
+ * Вибір теми на старті.
+ *
+ * До цього кожен новачок починав зі страху: `activeRoute` був зашитий у
+ * значення за замовчуванням. Поки маршрут був один, це нічого не
+ * означало. З п'ятьма — означає, що людина, яка прийшла через самотність
+ * або через роботу, своєї теми взагалі не побачить, бо двері в інші теми
+ * відчиняються лише після завершення першої.
+ *
+ * Вибрати, З ЧОГО почати, — це не те саме, що стрибати між темами.
+ * Правило «одна сімка за раз» лишається недоторканим: після цього екрана
+ * людина так само йде однією темою до кінця, і лише тоді бачить інші.
+ */
+export function ThemeScreen({ value, onPick, onBack, onDone, index, total }) {
+  return h('.screen',
+    topbar({ onBack, title: `Крок ${index + 1} з ${total}` }),
+    steps(total, index),
+    h('.flow.pad-bottom', h('.wrap',
+      h('h2', { style: { marginTop: '14px' } }, 'З чого почнеш?'),
+      h('p.muted', { style: { marginBottom: '20px' } },
+        'Кожна тема — це сім днів із власним фіналом. Обери ту, що зараз ближча: інші нікуди не подінуться й відкриються, коли ти дійдеш до кінця цієї.'),
+      ...ROUTES.map(r => h('button.choice', {
+        type: 'button',
+        'aria-pressed': value === r.id ? 'true' : 'false',
+        onclick: () => onPick(r.id),
+      },
+        h('.choice__dot'),
+        h('.choice__body', h('b', r.title), h('span', r.blurb)),
+      )),
+      h('p.tiny', { style: { marginTop: '16px' } },
+        'Якщо не знаєш, з чого почати, — бери першу. Страх заважає говорити найчастіше, і саме з нього починався цей застосунок.'),
+    )),
+    actionbar(
       h('button.btn.btn--primary', { type: 'button', disabled: !value, onclick: onDone }, 'Почати'),
     ),
   );
 }
 
 export const ONBOARDING_QUESTIONS = QUESTIONS;
-export const ONBOARDING_TOTAL = QUESTIONS.length + 1; // + екран режиму
+export const ONBOARDING_TOTAL = QUESTIONS.length + 2; // + екран режиму + вибір теми

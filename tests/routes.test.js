@@ -229,7 +229,7 @@ test('у демо останнього дня помилок на сто слі�
   // (монолог на півтори хвилини проти тридцяти секунд), тож у довшому тексті
   // помилок у сумі буде більше навіть за помітного прогресу. Порівнювати
   // абсолютні числа тут означало б виміряти довжину тексту, а не поступ.
-  const llm = createMockLlm();
+  const llm = createMockLlm({ thinkMs: 0, jitterMs: 0 });
   const rate = async (l) => {
     const r = await llm.analyze({ transcript: l.demoTranscript, targets: l.targets });
     return (r.totalFound / l.demoTranscript.split(/\s+/).length) * 100;
@@ -244,7 +244,7 @@ test('у демо останнього дня помилок на сто слі�
 test('розбір не вигадує правок, які нічого не змінюють', async () => {
   // «used to talk → used to talk» людина бачила на екрані як знайдену
   // помилку. Правка, що не змінює тексту, не є правкою.
-  const llm = createMockLlm();
+  const llm = createMockLlm({ thinkMs: 0, jitterMs: 0 });
   for (const routeId of Object.keys(BY_ROUTE)) {
     for (const n of builtDays(routeId)) {
       const l = getLesson(n, routeId);
@@ -262,7 +262,7 @@ test('розбір не вигадує правок, які нічого не з
 test('розбір не псує правильних речень другого маршруту', async () => {
   // Пропущена правка нешкідлива; хибна псує саме те, чого людина прийшла
   // вчитися. Тому зразкові відповіді мусять пройти розбір без змін.
-  const llm = createMockLlm();
+  const llm = createMockLlm({ thinkMs: 0, jitterMs: 0 });
   for (const n of builtDays(ALONE)) {
     const l = A(n);
     if (!l.sampleAnswer) continue;
@@ -304,7 +304,7 @@ test('демо-розпізнавання бере текст того марш�
   const stt = createMockStt((day, routeId) => {
     const l = getLesson(day, routeId);
     return (l && l.demoTranscript) || '';
-  });
+  }, { thinkMs: 0, jitterMs: 0 });
   for (const routeId of Object.keys(BY_ROUTE)) {
     for (const n of builtDays(routeId)) {
       const l = getLesson(n, routeId);
@@ -389,7 +389,7 @@ test('правильна форма минулого часу для будь-я
   // «start» перетворювалося на «startd», «understand» — на «understandd»:
   // розбір показував людині неіснуюче слово. Гірше за пропущену помилку.
   const { createMockLlm } = await import('../src/providers/mock.js');
-  const llm = createMockLlm();
+  const llm = createMockLlm({ thinkMs: 0, jitterMs: 0 });
   const cases = [
     ['Last summer my friend start a business.', 'started'],
     ['That was when I understand everything.', 'understood'],
@@ -407,7 +407,7 @@ test('«do it like you» не перетворюється на «it likes you»
   // Широке правило третьої особи бачило в «like» дієслово там, де це
   // прийменник, і псувало правильне речення.
   const { createMockLlm } = await import('../src/providers/mock.js');
-  const llm = createMockLlm();
+  const llm = createMockLlm({ thinkMs: 0, jitterMs: 0 });
   const r = await llm.analyze({ transcript: 'Many people teach, but nobody else does it like you.', targets: [] });
   assert.equal(r.corrections.length, 0, JSON.stringify(r.corrections));
   const r2 = await llm.analyze({ transcript: 'Nobody else do it like you.', targets: [] });
@@ -432,4 +432,130 @@ test('«пройдено повністю» кажемо лише тоді, ко
   assert.match(note([1, 2, 3], 7), /Пройдено 4 із 7 днів\. Наступний — день 4\./);
   assert.match(note([], 7), /Пройдено 1 із 7 днів\. Наступний — день 1\./);
   assert.match(note([1, 2], 3), /Пройдено 3 із 7 днів\. Наступний — день 4\./);
+});
+
+test('коли сервер мовчить, урок доходить до кінця розбором за правилами', async () => {
+  // Тестувальниця 20.09 уперлася в стіну на трьох уроках поспіль: розбір
+  // не відбувся — і день закінчувався нічим. Порожній екран не єдиний
+  // чесний варіант: розбір за правилами працює в браузері, без мережі й
+  // без грошей. Умова одна — він мусить бути підписаний як правила.
+  const { createMockLlm } = await import('../src/providers/mock.js');
+  const local = createMockLlm({ thinkMs: 0, jitterMs: 0 });
+  const l = C(3);
+  const r = await local.analyze({ transcript: l.demoTranscript, targets: l.targets });
+  assert.ok(r.corrections.length > 0, 'запасний розбір мусить щось знаходити');
+  assert.ok(r.improved && r.improved !== l.demoTranscript, 'і давати виправлений текст');
+  // Саме ці поля потім читає екран, щоб підписати розбір як правила.
+  const shown = { ...r, isDemo: false, fellBack: true, provider: 'rule-based-fallback' };
+  assert.equal(shown.isDemo, false, 'це не демо: текст справжній, людини');
+  assert.equal(shown.fellBack, true, 'але підпис «за правилами» обов’язковий');
+});
+
+const JOY = 'joy-7';
+const J = n => getLesson(n, JOY);
+
+test('четвертий маршрут: від «сьогодні було добре» до «що для мене радість»', () => {
+  assert.equal(J(1).kind, 'shadowing');
+  assert.equal(J(2).kind, 'template');
+  for (const n of [3, 4, 5, 6]) assert.equal(J(n).kind, 'open', `день ${n}`);
+  assert.equal(J(7).kind, 'monologue');
+  assert.equal(J(7).maxRecordingMs, 90_000);
+  assert.ok(/день 3|днем 3/i.test(J(7).intro.open));
+  // День 6 адресує відповідь іншій людині.
+  assert.ok(/людин|їй|йому|нею|ним|до когось/.test(J(6).voicePrompt.open + J(6).intro.open));
+});
+
+test('маршрут про вдячність не обіцяє зцілення', () => {
+  // Псалом 102(103) у вірші 3 говорить про зцілення недуг. Цей рядок
+  // навмисно не цитується: застосунок не обіцяє жодного результату,
+  // крім сказаного вголос речення, і рядок зі Писання не має
+  // перетворюватися на обіцянку.
+  const p = PASSAGES['psa102.2'];
+  assert.equal(p.uk.verses.length, 1);
+  assert.equal(p.uk.verses[0].n, 2);
+  assert.ok(!/вздоровля|недуг/i.test(p.uk.verses[0].text), 'вірш 3 не цитується');
+  assert.ok(/зцілен/i.test(p.uk.verifiedNote + p.context.caution),
+    'причина, чому вірш 3 пропущено, має бути записана');
+  // І жоден урок маршруту не обіцяє зцілення словами.
+  for (const n of builtDays(JOY)) {
+    const l = J(n);
+    const all = JSON.stringify(l);
+    assert.ok(!/зцілит|вилікує|одужаєш/i.test(all), `день ${n}`);
+  }
+});
+
+const WORK = 'work-7';
+const W = n => getLesson(n, WORK);
+
+test('п’ятий маршрут: від «це моя робота» до «для чого я це роблю»', () => {
+  assert.equal(W(1).kind, 'shadowing');
+  assert.equal(W(2).kind, 'template');
+  for (const n of [3, 4, 5, 6]) assert.equal(W(n).kind, 'open', `день ${n}`);
+  assert.equal(W(7).kind, 'monologue');
+  assert.equal(W(7).maxRecordingMs, 90_000);
+  assert.ok(/день 3|днем 3/i.test(W(7).intro.open));
+});
+
+test('розбір не ламає конструкцію, якої вчить день', async () => {
+  // Правило про минулий час перетворювало «I do it because…» на «I did
+  // it» — тобто псувало саме ту конструкцію, заради якої написаний
+  // сьомий день. Виправлений текст мусить зберігати кожну ціль, яка в
+  // сирому тексті вже вжита правильно.
+  const { createMockLlm, detectTargets } = await import('../src/providers/mock.js');
+  const llm = createMockLlm({ thinkMs: 0, jitterMs: 0 });
+  for (const routeId of Object.keys(BY_ROUTE)) {
+    for (const n of builtDays(routeId)) {
+      const l = getLesson(n, routeId);
+      if (!l.demoTranscript) continue;
+      const used = detectTargets(l.demoTranscript, l.targets);
+      if (!used.length) continue;
+      const r = await llm.analyze({ transcript: l.demoTranscript, targets: l.targets });
+      const stillThere = detectTargets(r.improved, l.targets);
+      for (const id of used) {
+        assert.ok(stillThere.includes(id),
+          `${routeId} день ${n}: розбір знищив ужиту конструкцію «${id}»`);
+      }
+    }
+  }
+});
+
+test('кожен маршрут тримає ту саму форму', () => {
+  // Кількість маршрутів навмисно не фіксується — інакше цей тест довелося
+  // б правити щоразу, коли з'являється нова тема, а правити тест разом із
+  // кодом означає не перевіряти нічого. Фіксується форма.
+  const ids = new Set();
+  let total = 0;
+  for (const r of ROUTES) {
+    assert.deepEqual(builtDays(r.id), [1, 2, 3, 4, 5, 6, 7], r.id);
+    assert.equal(getLesson(1, r.id).kind, 'shadowing', r.id + ': перший день без ризику');
+    assert.equal(getLesson(2, r.id).kind, 'template', r.id + ': другий — рамка');
+    assert.equal(getLesson(7, r.id).kind, 'monologue', r.id + ': сьомий — монолог');
+    assert.equal(getLesson(7, r.id).maxRecordingMs, 90_000, r.id + ': фінал довший');
+    for (const n of builtDays(r.id)) { ids.add(getLesson(n, r.id).passageId); total++; }
+  }
+  assert.equal(ids.size, total, 'жоден уривок не використано двічі в усьому застосунку');
+  assert.equal(total, ROUTES.length * 7);
+});
+
+test('вибір теми на старті: усі теми доступні новачкові', async () => {
+  // Доти `activeRoute` був зашитий у 'fear-7', і людина, яка прийшла
+  // через самотність або роботу, своєї теми не бачила взагалі: двері в
+  // інші відчиняються лише після завершення першої. П'ять написаних тем
+  // працювали на одну.
+  const { ONBOARDING_TOTAL, ONBOARDING_QUESTIONS } = await import('../src/screens/onboarding.js');
+  // Кроків онбордингу тепер на два більше за питання: режим і тема.
+  assert.equal(ONBOARDING_TOTAL, ONBOARDING_QUESTIONS.length + 2);
+  // Кожна оголошена тема мусить мати чим показатися на цьому екрані.
+  for (const r of ROUTES) {
+    assert.ok(r.title && r.blurb, r.id + ': назва й короткий опис');
+    assert.ok(r.blurb.length < 90, r.id + ': опис має вміщатися в картку');
+  }
+});
+
+test('подія вибору теми оголошена і несе id маршруту', async () => {
+  const { EVENTS, ALLOWED_PROPS } = await import('../src/lib/analytics.js');
+  assert.ok(EVENTS.includes('route_chosen'), 'подія має бути в списку');
+  assert.ok(ALLOWED_PROPS.has('route'), 'id маршруту має проходити фільтр');
+  // Жоден id не довший за межу фільтра — інакше він мовчки відкинеться.
+  for (const r of ROUTES) assert.ok(r.id.length <= 40, r.id);
 });

@@ -19,6 +19,20 @@ import { LESSON_CMP4 } from './lesson-cmp4.js';
 import { LESSON_CMP5 } from './lesson-cmp5.js';
 import { LESSON_CMP6 } from './lesson-cmp6.js';
 import { LESSON_CMP7 } from './lesson-cmp7.js';
+import { LESSON_JOY1 } from './lesson-joy1.js';
+import { LESSON_JOY2 } from './lesson-joy2.js';
+import { LESSON_JOY3 } from './lesson-joy3.js';
+import { LESSON_JOY4 } from './lesson-joy4.js';
+import { LESSON_JOY5 } from './lesson-joy5.js';
+import { LESSON_JOY6 } from './lesson-joy6.js';
+import { LESSON_JOY7 } from './lesson-joy7.js';
+import { LESSON_WORK1 } from './lesson-work1.js';
+import { LESSON_WORK2 } from './lesson-work2.js';
+import { LESSON_WORK3 } from './lesson-work3.js';
+import { LESSON_WORK4 } from './lesson-work4.js';
+import { LESSON_WORK5 } from './lesson-work5.js';
+import { LESSON_WORK6 } from './lesson-work6.js';
+import { LESSON_WORK7 } from './lesson-work7.js';
 import { DEFAULT_ROUTE_ID } from './routes.js';
 
 // Уроки за маршрутами. Ключ верхнього рівня — id маршруту, далі номер дня.
@@ -34,6 +48,14 @@ export const BY_ROUTE = {
   'compare-7': {
     1: LESSON_CMP1, 2: LESSON_CMP2, 3: LESSON_CMP3, 4: LESSON_CMP4,
     5: LESSON_CMP5, 6: LESSON_CMP6, 7: LESSON_CMP7,
+  },
+  'joy-7': {
+    1: LESSON_JOY1, 2: LESSON_JOY2, 3: LESSON_JOY3, 4: LESSON_JOY4,
+    5: LESSON_JOY5, 6: LESSON_JOY6, 7: LESSON_JOY7,
+  },
+  'work-7': {
+    1: LESSON_WORK1, 2: LESSON_WORK2, 3: LESSON_WORK3, 4: LESSON_WORK4,
+    5: LESSON_WORK5, 6: LESSON_WORK6, 7: LESSON_WORK7,
   },
 };
 

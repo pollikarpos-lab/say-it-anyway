@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createMockLlm, detectTargets } from '../src/providers/mock.js';
 import { LESSON_DAY3 as L } from '../src/content/lesson-day3.js';
 
-const llm = createMockLlm();
+const llm = createMockLlm({ thinkMs: 0, jitterMs: 0 });
 const analyze = (t) => llm.analyze({ transcript: t, targets: L.targets });
 
 test('показує не більше трьох корекцій', async () => {
@@ -113,7 +113,7 @@ test('розбір чесно позначений як демонстрацій
    помилку на згадку. Ці перевірки стережуть, щоб не повторилося. */
 test('will + минула форма виправляється (день 5: I will…)', async () => {
   const { createMockLlm } = await import('../src/providers/mock.js');
-  const llm = createMockLlm();
+  const llm = createMockLlm({ thinkMs: 0, jitterMs: 0 });
   for (const [bad, good] of [
     ['I will called them this week.', 'I will call them this week.'],
     ['I will went there.', 'I will go there.'],
@@ -126,7 +126,7 @@ test('will + минула форма виправляється (день 5: I w
 
 test('will + початкова форма НЕ псується', async () => {
   const { createMockLlm } = await import('../src/providers/mock.js');
-  const llm = createMockLlm();
+  const llm = createMockLlm({ thinkMs: 0, jitterMs: 0 });
   for (const ok of [
     'I will call them this week.',
     'It will be called something else.',
@@ -142,14 +142,14 @@ test('will + початкова форма НЕ псується', async () => {
 
 test('теперішній стан виправляється (день 3: I\'m worried about…)', async () => {
   const { createMockLlm } = await import('../src/providers/mock.js');
-  const llm = createMockLlm();
+  const llm = createMockLlm({ thinkMs: 0, jitterMs: 0 });
   const r = await llm.analyze({ transcript: 'I worried about my owner.', targets: [] });
   assert.equal(r.improved, "I'm worried about my owner.");
 });
 
 test('законний минулий час лишається недоторканим', async () => {
   const { createMockLlm } = await import('../src/providers/mock.js');
-  const llm = createMockLlm();
+  const llm = createMockLlm({ thinkMs: 0, jitterMs: 0 });
   const t = 'I worried about it yesterday, but now it is fine.';
   const r = await llm.analyze({ transcript: t, targets: [] });
   assert.equal(r.improved, t);

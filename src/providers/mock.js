@@ -4,14 +4,19 @@ import { CORRECTION_KINDS as K } from './types.js';
    MOCK STT — НЕ розпізнає голос. Повертає підготовлений
    демонстраційний текст. Прапорець isDemo:true веде в UI-плашку.
    ============================================================ */
-export function createMockStt(demoByDay) {
+// Затримка тут — не технічна, а продуктова: миттєва відповідь у демо
+// виглядає як підробка, і людина не вірить, що її взагалі слухали. Але
+// в тестах вона перетворюється на чисте марнування: 35 днів × секунда з
+// гаком = понад дві хвилини сну на прогін, і набір, який усі перестають
+// запускати. Тому число ззовні, а не всередині.
+export function createMockStt(demoByDay, { thinkMs = 900, jitterMs = 700 } = {}) {
   const pick = (day, routeId) =>
     (typeof demoByDay === 'function' ? demoByDay(day, routeId) : demoByDay) || '';
   return {
     id: 'mock-stt',
     label: 'Демо-розпізнавання (без AI)',
     async transcribe(blob, opts = {}) {
-      await delay(900 + Math.random() * 700);
+      await delay(thinkMs + Math.random() * jitterMs);
       return {
         text: pick(opts.day, opts.routeId),
         isDemo: true,
@@ -36,6 +41,10 @@ const THIRD_PERSON = {
   ask: 'asks', look: 'looks', seem: 'seems', talk: 'talks', laugh: 'laughs',
   see: 'sees', understand: 'understands', do: 'does', have: 'has',
   check: 'checks', post: 'posts', start: 'starts', miss: 'misses',
+  promise: 'promises', give: 'gives', write: 'writes', change: 'changes',
+  notice: 'notices', stop: 'stops', enjoy: 'enjoys', feel: 'feels',
+  thank: 'thanks', carry: 'carries', move: 'moves', happen: 'happens',
+  check: 'checks', stop: 'stops', watch: 'watches', handle: 'handles',
 };
 
 const ING_FORMS = {
@@ -59,7 +68,7 @@ const BASE_FORMS = {
   stopped: 'stop',
 };
 
-const PAST_MARKER = /\b(yesterday|last\s+(?:night|week|month|year|summer|winter|spring|autumn|time)|ago|back\s+then|when\s+I\s+was|used\s+to|in\s+(?:19|20)\d\d)\b/i;
+const PAST_MARKER = /\b(yesterday|last\s+(?:night|week|month|year|summer|winter|spring|autumn|time)|ago|back\s+then|when\s+I\s+was|used\s+to|before\s+this\s+week|in\s+(?:19|20)\d\d)\b/i;
 
 // Неправильні дієслова, які toPast() інакше зіпсував би: understand стало
 // б «understanded», а find — «finded». Перелік доповнюється щоразу, коли
@@ -73,6 +82,7 @@ const PAST_FORMS = {
   choose: 'chose', drive: 'drove', eat: 'ate', fall: 'fell', forget: 'forgot',
   hear: 'heard', hold: 'held', keep: 'kept', lose: 'lost', sleep: 'slept',
   sit: 'sat', win: 'won', wear: 'wore', give: 'gave', build: 'built',
+  stand: 'stood', press: 'pressed', turn: 'turned', fix: 'fixed',
 };
 
 
@@ -235,13 +245,17 @@ const RULES = [
     kind: K.NATURAL, weight: 7,
     why: 'Go for a walk — сталий вислів, артикль обов\'язковий.' },
 
-  { id: 'past-narrative-bare', re: /\b(everybody|everyone|nobody|somebody|he|she|they|we)\s+(laugh|smile|look|talk|walk|ask|answer|call|help|watch|listen|work|say|tell|have|come|go|see|know|make|take|get|happen|feel|think)\b(?!\s*(?:-|ing))/gi,
+  { id: 'past-narrative-bare', re: /\b(everybody|everyone|nobody|nothing|somebody|he|she|they|we|you)\s+(laugh|smile|look|talk|walk|ask|answer|call|help|watch|listen|work|say|tell|have|come|go|see|know|make|take|get|happen|feel|think|move|carry|write|give|change|thank|stop|notice|enjoy)\b(?!\s*(?:-|ing))/gi,
     fix: (m) => {
       const v = m[2].toLowerCase();
       return `${m[1]} ${toPast(v)}`;
     },
     kind: K.CLARITY, weight: 9,
+    // Минуле впізнається не лише за маркером часу: «I remember the day
+    // when…» і вже вжите минуле дієслово поруч — така сама вказівка.
     skipIf: (t) => !PAST_MARKER.test(t) && !/\bthe\s+first\s+time\b/i.test(t)
+      && !/\bremember\s+the\s+day\b/i.test(t)
+      && !/\b(told|said|was|were|had|went|came|gave|wrote)\b/i.test(t)
       && !/\bwhen\s+i\s+(came|come|arrived|arrive|moved|move)\b/i.test(t),
     why: 'Розповідь про минуле — і дієслова мають бути в минулому: nobody told, everybody laughed.' },
 
@@ -252,6 +266,16 @@ const RULES = [
     fix: (m) => `I ${toPast(m[1])} like I ${m[2].toLowerCase()}`,
     kind: K.GRAMMAR, weight: 9,
     why: 'Друга половина речення вже в минулому, тож і перша: I felt like I was behind.' },
+
+  // «I say one small thing», «I say it on the first day» — дієслово з
+  // додатком у розповіді про минуле. Перелік навмисно крихітний (say,
+  // tell) і вимагає додатка: ширший варіант цього правила вже колись
+  // перетворив «I know how it feels» на «I knew», тобто навчив хибного.
+  { id: 'past-i-say-object', re: /\bi\s+(say|tell)\s+(it|that|one|him|her|them|you|my|this)\b/gi,
+    fix: (m) => `I ${toPast(m[1])} ${m[2].toLowerCase()}`,
+    kind: K.GRAMMAR, weight: 8,
+    skipIf: (t) => !PAST_MARKER.test(t),
+    why: 'Розповідь про минуле — і це дієслово теж: I said it on the first day.' },
 
   // Те саме для підмета-іменника: «my classmate get a job». Спрацьовує
   // тільки після явної вказівки на минуле — без неї «my friend works
@@ -277,7 +301,7 @@ const RULES = [
   // У тексті, де минула розповідь сусідить із теперішнім твердженням,
   // правила не можуть вгадати час. Пропущена правка нешкідлива; хибна
   // псує саме те, чого людина прийшла вчитися.
-  { id: 'past-narrative-i', re: /\b(this\s+week|last\s+\w+|yesterday|\w+\s+ago)\s+(i)\s+(say|ask|have|go|come|tell|see|get|make|take|call|walk|work)\b(?!\s*(?:-|ing))/gi,
+  { id: 'past-narrative-i', re: /\b(this\s+week|last\s+\w+|yesterday|\w+\s+ago)\s+(i)\s+(say|ask|have|go|come|tell|see|get|make|take|call|walk|work|thank|notice|write|stop|enjoy|miss|move|carry)\b(?!\s*(?:-|ing))/gi,
     fix: (m) => {
       const v = m[3].toLowerCase();
       return `${m[1].toLowerCase()} I ${toPast(v)}`;
@@ -400,7 +424,7 @@ const RULES = [
     kind: K.GRAMMAR, weight: 8,
     why: 'З it дієслово в теперішньому часі має -s: it takes, it seems.' },
 
-  { id: 'third-person-s-wide', re: /\b(she|he|everybody|everyone|nobody|somebody)(\s+else)?\s+(know|like|love|want|need|say|think|make|take|work|live|come|go|help|call|ask|look|seem|talk|laugh|do|have)\b/gi,
+  { id: 'third-person-s-wide', re: /\b(she|he|everybody|everyone|nobody|somebody)(\s+else)?\s+(know|like|love|want|need|say|think|make|take|work|live|come|go|help|call|ask|look|seem|talk|laugh|do|have|promise|give|notice|change|check|stop|watch)\b/gi,
     fix: (m) => `${m[1]}${m[2] || ''} ${THIRD_PERSON[m[3].toLowerCase()] || m[3].toLowerCase() + 's'}`,
     kind: K.GRAMMAR, weight: 8,
     why: 'З he, she, everybody дієслово в теперішньому часі має -s: she knows, nobody else does.' },
@@ -501,7 +525,7 @@ const RULES = [
     why: 'Після compare myself природніше to: I compare myself to other people.' },
 
   // good / better + at, а не in.
-  { id: 'good-in', re: /\b(good|better|bad|worse)\s+in\s+(\w+ing|maths|math|english|sport|sports|programming|music|people)\b/gi,
+  { id: 'good-in', re: /\b(good|better|bad|worse)\s+in\s+(\w+ing|maths|math|english|sport|sports|programming|music|people|this|that|it)\b/gi,
     fix: (m) => `${m[1].toLowerCase()} at ${m[2]}`, kind: K.NATURAL, weight: 8,
     why: 'У чомусь бути добрим — це good at: good at explaining, better at maths. Not «good in».' },
 
@@ -567,7 +591,7 @@ const RULES = [
     why: 'Сталий вислів із артиклем: a long time ago.' },
 
   // «in big company», «easy life» — артикль перед злічуваним в однині
-  { id: 'article-adj-noun', re: /\b(in|at|for|of)\s+(big|small|new|old|good|bad|easy|hard|different)\s+(company|life|job|city|school|team|house|place|country)\b/gi,
+  { id: 'article-adj-noun', re: /\b(in|at|for|of)\s+(big|small|new|old|good|bad|easy|hard|different)\s+(company|life|job|city|school|team|house|place|country|shop|office|room|flat|town)\b/gi,
     fix: (m) => `${m[1].toLowerCase()} a${/^[aeiou]/i.test(m[2]) ? 'n' : ''} ${m[2].toLowerCase()} ${m[3].toLowerCase()}`,
     kind: K.GRAMMAR, weight: 6,
     why: 'Перед злічуваним іменником в однині потрібен артикль: in a big company.' },
@@ -593,6 +617,225 @@ const RULES = [
   { id: 'but-is-adj', re: /\b(but|and|because)\s+is\s+(difficult|hard|easy|strange|different|slow|good)\b/gi,
     fix: (m) => `${m[1].toLowerCase()} it is ${m[2].toLowerCase()}`, kind: K.CLARITY, weight: 8,
     why: 'Англійське речення не буває без підмета: but it is difficult.' },
+
+  /* ── маршрут «Помітити, що вже є» ── */
+
+  // Прикметник стану вимагає to be. Перелік розширено під цей маршрут.
+  { id: 'i-thankful', re: /\bi\s+(thankful|grateful|glad|happy|sorry|ready)\b/gi,
+    fix: (m) => `I'm ${m[1].toLowerCase()}`, kind: K.CLARITY, weight: 9,
+    why: 'Перед прикметником стану потрібне I’m: I’m thankful, I’m glad.' },
+
+  // Речення без підмета: «Is small thing», «is here every night».
+  { id: 'sentence-starts-is', re: /(^|[.!?]\s+|,\s+)(is)\s+(?=[a-z])/gi,
+    fix: (m) => `${m[1]}${/^[.!?]|^$/.test(m[1].trim()) || m[1] === '' ? 'It' : 'it'} is `,
+    kind: K.CLARITY, weight: 10,
+    why: 'Англійське речення не буває без підмета: It is…' },
+
+  { id: 'conj-is-no-subject', re: /\b(but|and|because)\s+is\s+(?!it\b|he\b|she\b|they\b|there\b|that\b|this\b)/gi,
+    fix: (m) => `${m[1].toLowerCase()} it is `, kind: K.CLARITY, weight: 9,
+    why: 'Після but і and теж потрібен підмет: but it is here.' },
+
+  { id: 'before-is-too-late', re: /\bbefore\s+is\s+too\s+late\b/gi,
+    fix: () => 'before it is too late', kind: K.CLARITY, weight: 9,
+    why: 'Сталий вислів із підметом: before it is too late.' },
+
+  // enjoy / finish / avoid + -ing, ніколи не + to.
+  { id: 'enjoy-to-verb', re: /\b(enjoy|enjoyed|finish|finished|avoid|avoided|practice|practiced|imagine|imagined)\s+to\s+(\w+)\b/gi,
+    fix: (m) => {
+      const v = m[2].toLowerCase();
+      const ing = ING_FORMS[v] || (/e$/.test(v) ? v.slice(0, -1) + 'ing' : v + 'ing');
+      const head = /ed$/.test(m[1]) ? m[1].toLowerCase() : m[1].toLowerCase();
+      return `${head} ${ing}`;
+    },
+    kind: K.GRAMMAR, weight: 9,
+    why: 'Після enjoy іде -ing: enjoyed walking, enjoy reading. Форми «enjoy to walk» немає.' },
+
+  // thank бере людину напряму
+  { id: 'thank-to', re: /\b(thank|thanked|thanks)\s+to\s+(my|his|her|their|the|him|them|you)\b/gi,
+    fix: (m) => `${m[1].toLowerCase()} ${m[2].toLowerCase()}`, kind: K.GRAMMAR, weight: 9,
+    why: 'Thank бере людину без прийменника: thank my teacher, thank her.' },
+
+  // still стоїть перед дієсловом
+  { id: 'have-it-still', re: /\b(have|remember|use|keep)\s+(it|them|him|her)\s+still\b/gi,
+    fix: (m) => `still ${m[1].toLowerCase()} ${m[2].toLowerCase()}`,
+    kind: K.NATURAL, weight: 6,
+    why: 'Still ставлять перед дієсловом: I still have it. У кінці речення воно звучить як «усе ще й досі».' },
+
+  // артикль перед злічуваним після was / is not
+  { id: 'was-adj-noun', re: /\b(was|is|are|were)(\s+not)?\s+(hard|long|good|bad|big|small|great|strange|perfect|easy)\s+(day|week|time|event|place|thing|year|evening)\b/gi,
+    fix: (m) => `${m[1].toLowerCase()}${m[2] ? ' not' : ''} a${/^[aeiou]/i.test(m[3]) ? 'n' : ''} ${m[3].toLowerCase()} ${m[4].toLowerCase()}`,
+    kind: K.GRAMMAR, weight: 6,
+    why: 'Перед злічуваним іменником в однині потрібен артикль: it was a hard day.' },
+
+  { id: 'to-adj-noun', re: /\bto\s+(new|old|big|small|good|bad|different)\s+(flat|house|job|city|school|place|country|team)\b/gi,
+    fix: (m) => `to a${/^[aeiou]/i.test(m[1]) ? 'n' : ''} ${m[1].toLowerCase()} ${m[2].toLowerCase()}`,
+    kind: K.GRAMMAR, weight: 6,
+    why: 'Перед злічуваним іменником в однині потрібен артикль: to a new flat.' },
+
+  { id: 'same-evening', re: /\b(back|home|me|her|him|them)\s+same\s+(evening|day|morning|night|week)\b/gi,
+    fix: (m) => `${m[1].toLowerCase()} the same ${m[2].toLowerCase()}`,
+    kind: K.GRAMMAR, weight: 5,
+    why: 'Same майже завжди з the: the same evening.' },
+
+  // підрядне з who в розповіді про минуле
+  { id: 'who-past', re: /\bwho\s+(help|come|call|stay|write|give|bring|say|tell)\b(?!\s*(?:-|ing))/gi,
+    fix: (m) => `who ${toPast(m[1])}`, kind: K.CLARITY, weight: 7,
+    skipIf: (t) => !PAST_MARKER.test(t) && !/\bwas\b|\bwere\b/i.test(t),
+    why: 'Розповідь про минуле — і в підрядному теж минулий час: the friends who came.' },
+
+  // «I never stop to look», «I never tell her»
+  { id: 'never-past', re: /\bi\s+never\s+(stop|tell|say|ask|think|notice|see|try|go|do)\b(?!\s*(?:-|ing))/gi,
+    fix: (m) => `I never ${toPast(m[1])}`, kind: K.GRAMMAR, weight: 7,
+    skipIf: (t) => !PAST_MARKER.test(t),
+    why: 'Після вказівки на минуле never теж бере минулий час: I never stopped.' },
+
+  // «what make me glad» після вказівки на минуле
+  { id: 'what-make-me', re: /\bwhat\s+(make|makes)\s+me\b/gi,
+    fix: () => 'what made me', kind: K.GRAMMAR, weight: 7,
+    skipIf: (t) => !PAST_MARKER.test(t),
+    why: 'Речення вже в минулому, тож і тут: what made me glad.' },
+
+  { id: 'cant-say-past', re: /\bi\s+can(?:'|’)?t\s+(say|remember|tell|find)\b/gi,
+    fix: (m) => `I couldn't ${m[1].toLowerCase()}`, kind: K.GRAMMAR, weight: 8,
+    skipIf: (t) => !PAST_MARKER.test(t),
+    why: 'Після «before this week» іде минулий час: I couldn’t say.' },
+
+  // «when I notice it last time» — маркер стоїть у кінці речення
+  { id: 'when-i-past-late-marker', re: /\bwhen\s+i\s+(notice|see|feel|say|do|go|come|have|think)\b(?=[^.!?]*\blast\s+time\b)/gi,
+    fix: (m) => `when I ${toPast(m[1])}`, kind: K.GRAMMAR, weight: 8,
+    why: 'Last time вказує на минуле, тож дієслово теж у минулому: when I noticed it last time.' },
+
+  // «and it feels strange» після розповіді в минулому
+  { id: 'and-it-feel-past', re: /\b(and|but)\s+it\s+(feel|feels|look|looks|sound|sounds|seem|seems)\b/gi,
+    fix: (m) => `${m[1].toLowerCase()} it ${toPast(m[2].replace(/s$/, ''))}`,
+    kind: K.GRAMMAR, weight: 6,
+    skipIf: (t) => !PAST_MARKER.test(t),
+    why: 'Речення вже в минулому, тож і друга його половина: and it felt strange.' },
+
+  // «I almost miss it» у розповіді про минуле
+  { id: 'almost-past', re: /\bi\s+almost\s+(miss|forget|lose|fall|say)\b(?!\s*(?:-|ing))/gi,
+    fix: (m) => `I almost ${toPast(m[1])}`, kind: K.GRAMMAR, weight: 6,
+    skipIf: (t) => !PAST_MARKER.test(t),
+    why: 'Після вказівки на минуле: I almost missed it.' },
+
+  /* ── маршрут «Те, що я роблю» ── */
+
+  // Порядковий числівник завжди з the.
+  { id: 'ordinal-no-article', re: /\b(know|take|took|make|made|see|saw|was|is)\s+(first|second|third|last)\s+(step|time|day|try|attempt)\b/gi,
+    fix: (m) => `${m[1].toLowerCase()} the ${m[2].toLowerCase()} ${m[3].toLowerCase()}`,
+    kind: K.GRAMMAR, weight: 6,
+    why: 'Перед порядковим числівником потрібен the: the first step, the second time.' },
+
+  { id: 'first-time-sentence', re: /(^|[.!?]\s+)first\s+time\s+i\s+(\w+)\b/gi,
+    fix: (m) => `${m[1]}The first time I ${toPast(m[2])}`,
+    kind: K.GRAMMAR, weight: 8,
+    why: 'Рамка спогаду повна: The first time I fixed…' },
+
+  // something / nothing / everything — третя особа однини
+  { id: 'something-third-person', re: /\b(something|nothing|everything|anything)\s+(stop|make|happen|change|go|come|work|help|need|seem)\b/gi,
+    fix: (m) => `${m[1].toLowerCase()} ${THIRD_PERSON[m[2].toLowerCase()] || m[2].toLowerCase() + 's'}`,
+    kind: K.GRAMMAR, weight: 7,
+    why: 'Something і nothing — третя особа однини: something stops me.' },
+
+  { id: 'most-people-doesnt', re: /\bmost\s+people\s+doesn(?:'|’)?t\b/gi,
+    fix: () => "most people don't", kind: K.GRAMMAR, weight: 8,
+    why: 'People — множина, тому don’t: most people don’t see it.' },
+
+  { id: 'hands-was', re: /\b(hands|people|things|days|years|they|we|you)\s+was\b/gi,
+    fix: (m) => `${m[1].toLowerCase()} were`, kind: K.GRAMMAR, weight: 8,
+    why: 'Множина бере were: my hands were black.' },
+
+  // talk / speak — до людини, а не з нею
+  { id: 'talk-with', re: /\b(talk|talking|talked|speak|speaking|spoke)\s+with\s+(people|customers|clients|him|her|them|you|students)\b/gi,
+    fix: (m) => `${m[1].toLowerCase()} to ${m[2].toLowerCase()}`,
+    kind: K.NATURAL, weight: 5,
+    why: 'Природніше talk to people. Talk with звучить як «обговорити разом».' },
+
+  { id: 'this-days', re: /\bthis\s+(days|years|weeks|months|people|things)\b/gi,
+    fix: (m) => `these ${m[1].toLowerCase()}`, kind: K.GRAMMAR, weight: 7,
+    why: 'Перед множиною — these: these days, these people.' },
+
+  // тривалість без for
+  { id: 'duration-no-for', re: /\b(you|him|her|them|it|black|open|closed|here|customers|clients|people|students|children)\s+(two|three|four|five|six|ten|\d+)\s+(years|months|weeks|days|hours)\b(?!\s+ago)/gi,
+    fix: (m) => `${m[1].toLowerCase()} for ${m[2].toLowerCase()} ${m[3].toLowerCase()}`,
+    kind: K.GRAMMAR, weight: 6,
+    why: 'Тривалість вводиться через for: for two years.' },
+
+  { id: 'without-verb', re: /\bwithout\s+(say|ask|tell|look|think|stop|raise|speak|make|take)\b/gi,
+    fix: (m) => {
+      const v = m[1].toLowerCase();
+      return `without ${ING_FORMS[v] || (/e$/.test(v) ? v.slice(0, -1) + 'ing' : v + 'ing')}`;
+    },
+    kind: K.GRAMMAR, weight: 8,
+    why: 'Після without іде -ing: without saying anything.' },
+
+  { id: 'one-minute', re: /\b(for\s+)?one\s+(minute|hour|moment|second)\b/gi,
+    fix: (m) => `for a ${m[2].toLowerCase()}`, kind: K.NATURAL, weight: 5,
+    why: 'Тривалість короткого відрізка — for a minute, for a moment.' },
+
+  { id: 'without-one-time', re: /\bwithout\s+one\s+time\b/gi,
+    fix: () => 'without once', kind: K.NATURAL, weight: 6,
+    why: 'Англійською це once: without once raising your voice.' },
+
+  { id: 'raising-voice', re: /\braising\s+voice\b/gi,
+    fix: () => 'raising your voice', kind: K.GRAMMAR, weight: 6,
+    why: 'Перед частиною тіла чи голосом потрібне присвійне: raising your voice.' },
+
+  // прислівник замість прикметника
+  { id: 'do-it-adj', re: /\b(do|did|does|doing)\s+it\s+(good|quiet|quick|slow|careful|nice|proper)\b/gi,
+    fix: (m) => {
+      const map = { good: 'properly', quiet: 'quietly', quick: 'quickly', slow: 'slowly',
+        careful: 'carefully', nice: 'nicely', proper: 'properly' };
+      return `${m[1].toLowerCase()} it ${map[m[2].toLowerCase()]}`;
+    },
+    kind: K.GRAMMAR, weight: 7,
+    why: 'Як саме робиш — прислівник: do it properly, do it quietly.' },
+
+  // порядок слів: прислівник після додатка
+  { id: 'adverb-before-object', re: /\b(finish|do|write|make|read|check)\s+(properly|quickly|slowly|carefully)\s+(the|my|his|her|a)\s+(\w+)\b/gi,
+    fix: (m) => `${m[1].toLowerCase()} ${m[3].toLowerCase()} ${m[4].toLowerCase()} ${m[2].toLowerCase()}`,
+    kind: K.NATURAL, weight: 6,
+    why: 'Прислівник стає після додатка: finish the report properly.' },
+
+  { id: 'not-for-money', re: /\bnot\s+for\s+(money|praise|boss)\b/gi,
+    fix: (m) => `not for the ${m[1].toLowerCase()}`, kind: K.GRAMMAR, weight: 5,
+    why: 'Ідеться про конкретні гроші за цю роботу, тому the money.' },
+
+  { id: 'only-for-money', re: /\bonly\s+for\s+money\b/gi,
+    fix: () => 'only for the money', kind: K.GRAMMAR, weight: 5,
+    why: 'Сталий вислів із артиклем: only for the money.' },
+
+  { id: 'want-be', re: /\bwant\s+be\b/gi,
+    fix: () => 'want to be', kind: K.GRAMMAR, weight: 9,
+    why: 'Після want завжди to: I want to be.' },
+
+  { id: 'be-same', re: /\bbe\s+same\s+(person|way|thing|place)\b/gi,
+    fix: (m) => `be the same ${m[1].toLowerCase()}`, kind: K.GRAMMAR, weight: 6,
+    why: 'Same майже завжди з the: the same person.' },
+
+  { id: 'i-watch-you', re: /\bi\s+watch\s+(you|him|her|them)\b/gi,
+    fix: (m) => `I have watched ${m[1].toLowerCase()}`, kind: K.NATURAL, weight: 7,
+    why: 'Те, що тривало й триває, — have watched: I have watched you.' },
+
+  // дія в минулому, коли поруч уже стоїть was / were
+  // «do» тут НЕМАЄ навмисно. «A week ago I would say I do it only for the
+  // money» і «I do it because…» — правильні теперішні форми, і ширша
+  // версія цього правила ламала їх обидві, а заразом і конструкцію, якої
+  // вчить сьомий день. Окремий випадок «I do it myself» узято нижче.
+  { id: 'past-action-verbs', re: /\bi\s+(turn|stand|fix|put|finish|press|open|close|start|carry)\b(?!\s*(?:-|ing))/gi,
+    fix: (m) => `I ${toPast(m[1])}`, kind: K.CLARITY, weight: 8,
+    skipIf: (t) => !PAST_MARKER.test(t) && !/\b(was|were)\b/i.test(t),
+    why: 'Розповідь про минуле — і дієслова в минулому: I turned the key.' },
+
+  { id: 'past-did-it-myself', re: /\bi\s+do\s+it\s+myself\b/gi,
+    fix: () => 'I did it myself', kind: K.CLARITY, weight: 8,
+    skipIf: (t) => !/\b(was|were)\b/i.test(t),
+    why: 'Розповідь про минуле: I did it myself.' },
+
+  { id: 'past-it-works', re: /\bit\s+(works|work)\b(?!\s*(?:-|ing))/gi,
+    fix: () => 'it worked', kind: K.CLARITY, weight: 7,
+    skipIf: (t) => !/\b(was|were)\b/i.test(t) || !PAST_MARKER.test(t + ' ago'),
+    why: 'Спрацювало тоді, а не зараз: and it worked.' },
 
   { id: 'if-it-get', re: /\bif\s+it\s+(get|become|seem|feel|look|happen)\b/gi,
     fix: (m) => `if it ${THIRD_PERSON[m[1].toLowerCase()] || m[1].toLowerCase() + 's'}`,
@@ -658,12 +901,12 @@ export function detectTargets(text, targets) {
   return targets.filter(t => t.match.some(re => re.test(text))).map(t => t.id);
 }
 
-export function createMockLlm() {
+export function createMockLlm({ thinkMs = 700, jitterMs = 600 } = {}) {
   return {
     id: 'rule-based',
     label: 'Демо-розбір за правилами (без AI)',
     async analyze({ transcript, targets = [] }) {
-      await delay(700 + Math.random() * 600);
+      await delay(thinkMs + Math.random() * jitterMs);
       const { found, improved } = applyRules(transcript);
 
       // Максимум 3. Спершу беремо по одній із кожної категорії (щоб розбір не
@@ -736,4 +979,4 @@ export function createBrowserTts() {
   };
 }
 
-function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+function delay(ms) { return ms > 0 ? new Promise(r => setTimeout(r, ms)) : Promise.resolve(); }

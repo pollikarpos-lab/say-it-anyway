@@ -3,7 +3,42 @@
 // Контракт проксі описано в docs/PROVIDERS.md. У цій версії ці провайдери
 // НЕ ПЕРЕВІРЕНІ на реальному сервері — вони є як точка розширення.
 
+import { dropEmptyCorrections } from '../lib/equivalents.js';
+
+// Розпізнавання довше за розбір: спершу вивантажується аудіо, і на
+// мобільному інтернеті саме вивантаження може з'їсти більшу частину часу.
 const TIMEOUT_MS = 30_000;
+const UPLOAD_TIMEOUT_MS = 60_000;
+
+/**
+ * Помилка, яка ПАМ'ЯТАЄ причину.
+ *
+ * Раніше тут було `throw new Error('HTTP ' + status)`, і тіло відповіді з
+ * точним кодом («no_key», «stt_forbidden», «too_long») просто зникало.
+ * Далі в аналітику писалося `reason: 'Error'` — тобто на питання «чому в
+ * людини не спрацювало» відповіді не було ні в неї на екрані, ні в нас у
+ * статистиці. Провал, причину якого неможливо дізнатися, коштує дорожче
+ * за сам провал.
+ */
+function requestError(code, status, message) {
+  const err = new Error(message || code);
+  err.code = String(code).slice(0, 40);
+  if (status) err.status = status;
+  return err;
+}
+
+/** Коротка причина для аналітики. Ніколи не містить тексту відповіді. */
+export function reasonOf(err) {
+  // Обрізання саме тут, а не лише в requestError: причина, довша за 40
+  // символів, мовчки відкидається фільтром props — і ми знову лишаємося
+  // без відповіді на питання «чому». Обрізати краще, ніж втратити.
+  const short = (v) => String(v).slice(0, 40);
+  if (!err) return 'unknown';
+  if (err.code) return short(err.code);
+  if (err.name === 'AbortError') return 'timeout';
+  if (err.name === 'TypeError') return 'network';
+  return short(err.name || 'error');
+}
 
 async function post(url, body, opts = {}) {
   const ctrl = new AbortController();
@@ -15,7 +50,18 @@ async function post(url, body, opts = {}) {
       body: body instanceof FormData ? body : JSON.stringify(body),
       headers: body instanceof FormData ? undefined : { 'content-type': 'application/json' },
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      // Сервер відповідає {error, message}. Читаємо саме код, а не статус:
+      // 503 буває і через відсутній ключ, і через недоступне сховище.
+      let code = 'http_' + res.status;
+      let message = '';
+      try {
+        const j = await res.json();
+        if (j && j.error) code = j.error;
+        if (j && j.message) message = j.message;
+      } catch { /* не JSON — лишається код за статусом */ }
+      throw requestError(code, res.status, message);
+    }
     return await res.json();
   } finally { clearTimeout(t); }
 }
@@ -28,7 +74,7 @@ export function createHttpStt(baseUrl) {
       const fd = new FormData();
       fd.append('audio', blob, 'answer.webm');
       fd.append('lang', opts.lang || 'en');
-      const json = await post(`${baseUrl}/stt`, fd);
+      const json = await post(`${baseUrl}/stt`, fd, { timeout: UPLOAD_TIMEOUT_MS });
       return {
         text: String(json.text || ''),
         isDemo: false,
@@ -49,11 +95,19 @@ export function createHttpLlm(baseUrl) {
         transcript, level,
         targets: targets.map(t => ({ id: t.id, en: t.en })),
       });
+      // Друга перевірка порожніх і рівноцінних правок. Перша стоїть у
+      // Worker; ця потрібна, бо версії клієнта й сервера розходяться в
+      // часі — старий Worker міг відповісти без фільтра.
+      const { corrections, improved, dropped } = dropEmptyCorrections(
+        (json.corrections || []).slice(0, 3),
+        String(json.improved || ''),
+      );
+      const claimedTotal = json.totalFound ?? (json.corrections || []).length;
       return {
-        corrections: (json.corrections || []).slice(0, 3),
-        improved: String(json.improved || ''),
+        corrections,
+        improved,
         usedTargets: json.usedTargets || [],
-        totalFound: json.totalFound ?? (json.corrections || []).length,
+        totalFound: Math.max(claimedTotal - dropped, corrections.length),
         isDemo: false,
         provider: 'http-llm',
       };

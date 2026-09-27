@@ -18,7 +18,7 @@ export const EVENTS = [
   'voice_recording_started','voice_submitted','transcription_succeeded','transcription_failed',
   'feedback_shown','improved_audio_played','retry_started','phrase_saved','lesson_completed',
   'app_install_prompt_shown','app_installed','recording_deleted','user_data_deleted',
-  'crisis_screen_shown','text_fallback_used',
+  'crisis_screen_shown','text_fallback_used','analysis_failed','route_chosen',
 ];
 
 const KEY = 'sia.events';
@@ -28,9 +28,17 @@ const MAX = 300;
 // запобіжник проти випадкового витоку тексту відповіді в аналітику.
 export const ALLOWED_PROPS = new Set([
   'day','mode','ms','durationMs','count','reason','provider','source','ok','step','kind',
+  // Id маршруту — короткий фіксований рядок («fear-7»), не вільний текст.
+  // Потрібен, щоб бачити, з якої теми люди починають: саме заради цього
+  // з'явився вибір теми на старті.
+  'route',
 ]);
 
 export function track(name, props = {}) {
+  // Подія, якої немає в EVENTS, зникає мовчки. Саме так зник
+  // `analysis_failed`: його додали в код, забули додати сюди — і перший
+  // же живий провал розбору не лишив жодного сліду. Тепер за цим стежить
+  // тест, який звіряє всі виклики track() у src/ з цим списком.
   if (!EVENTS.includes(name)) { console.warn('[analytics] невідома подія:', name); return; }
   const safe = {};
   for (const [k, v] of Object.entries(props)) {

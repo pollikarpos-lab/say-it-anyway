@@ -1,6 +1,8 @@
 // Промпт і розбір відповіді моделі. Винесено окремо від мережевого коду,
 // щоб це можна було перевірити тестами без жодного звернення до OpenAI.
 
+import { dropEmptyCorrections } from '../src/lib/equivalents.js';
+
 /**
  * Жорсткі межі завдання. Вони продубльовані у фільтрі на виході
  * (filterAiOutput), бо промпт — це прохання, а фільтр — це перевірка.
@@ -21,6 +23,19 @@ export function buildMessages({ transcript, targets = [], level = 'A2-B1' }) {
     '3. Ставити діагнози, оцінювати особистість, співчувати або підбадьорювати.',
     '4. Соромити за помилки. Помилка — це матеріал, а не провина.',
     '5. Оцінювати рівень англійської вголос («це рівень A2») і оцінювати вимову.',
+    '',
+    'ПОРІГ: виправляй тільки те, що носій мови справді помітив би як помилку',
+    'або як неприродність. Якщо фраза вже природна — не чіпай її, навіть якщо',
+    'ти сам сказав би інакше. Порожній список corrections — нормальна, часта й',
+    'правильна відповідь, а не провал.',
+    '',
+    'НЕ Є помилкою і НЕ виправляється:',
+    '- рівноцінні ідіоми: «go for a walk» і «take a walk», «talk to» і «talk with»;',
+    '- британське й американське написання: colour/color, realise/realize;',
+    '- скорочення й повна форма: «I am» і «I\'m»;',
+    '- порядок слів, який просто відрізняється від твого улюбленого.',
+    'Заміна правильного на правильне гірша за мовчання: людина рівня A1–B1',
+    'повірить і запам\'ятає неправду.',
     '',
     'ПРАВИЛА РОЗБОРУ:',
     `- Не більше трьох правок. Якщо помилок більше — обери три найважливіші, решту порахуй у totalFound.`,
@@ -61,11 +76,11 @@ export function parseAnalysis(raw, { transcript, targets = [] }) {
   }
   if (!json || typeof json !== 'object') throw new Error('модель повернула не об\'єкт');
 
-  const improved = String(json.improved || '').trim();
-  if (!improved) throw new Error('модель не повернула improved');
+  const rawImproved = String(json.improved || '').trim();
+  if (!rawImproved) throw new Error('модель не повернула improved');
 
   const known = new Set(targets.map(t => t.id));
-  const corrections = (Array.isArray(json.corrections) ? json.corrections : [])
+  const claimed = (Array.isArray(json.corrections) ? json.corrections : [])
     .filter(c => c && c.before && c.after && c.why)
     .slice(0, 3)
     .map(c => ({
@@ -75,13 +90,20 @@ export function parseAnalysis(raw, { transcript, targets = [] }) {
       why: String(c.why),
     }));
 
+  // Порожні й рівноцінні заміни прибираються тут, а не в промпті: модель
+  // на цьому проєкті вже ігнорувала пряму заборону. Разом із правкою
+  // відкочується і її слід у improved — інакше екран показав би змінене
+  // речення без названої причини.
+  const { corrections, improved, dropped } = dropEmptyCorrections(claimed, rawImproved);
+
   const usedTargets = (Array.isArray(json.usedTargets) ? json.usedTargets : [])
     .map(String)
     .filter(id => known.has(id));
 
-  const totalFound = Number.isFinite(json.totalFound)
-    ? Math.max(json.totalFound, corrections.length)
-    : corrections.length;
+  // Викинуті правки віднімаються і з лічильника: «знайдено ще 2» при
+  // одній показаній і одній викинутій означало б обіцяти неіснуюче.
+  const claimedTotal = Number.isFinite(json.totalFound) ? json.totalFound : claimed.length;
+  const totalFound = Math.max(claimedTotal - dropped, corrections.length);
 
   return { corrections, improved, usedTargets, totalFound, transcript };
 }

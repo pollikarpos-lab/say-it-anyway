@@ -89,3 +89,64 @@ test('у коді, який іде в браузер, немає lookbehind', ()
   }
   assert.deepEqual(offenders, [], 'lookbehind знайдено тут: ' + offenders.join(', '));
 });
+
+/* ── Аналітика: подія, якої немає в списку, зникає мовчки ── */
+
+test('кожна подія, яку надсилає код, оголошена в EVENTS', async () => {
+  // `analysis_failed` жив у коді й не жив у списку: track() його мовчки
+  // відкидав. Перший живий провал розбору (фідбек від тестувальниці,
+  // 20.09) не лишив жодного сліду — ми знали, що зламалося, і не мали
+  // жодних даних про те, чому.
+  const { EVENTS } = await import('../src/lib/analytics.js');
+  const used = new Set();
+  for (const file of jsFilesIn('src')) {
+    const src = readFileSync(file, 'utf8');
+    for (const m of src.matchAll(/\btrack\(\s*'([a-z_]+)'/g)) used.add(m[1]);
+  }
+  const missing = [...used].filter(n => !EVENTS.includes(n));
+  assert.deepEqual(missing, [], 'ці події надсилаються, але не оголошені: ' + missing.join(', '));
+});
+
+test('причина збою доходить до аналітики коротким кодом', async () => {
+  // Раніше сюди писалося «Error» — тобто нічого. Код із відповіді сервера
+  // («no_key», «too_long») і тип мережевого збою мусять доходити як є,
+  // і завжди коротше за 40 символів, інакше фільтр props їх відкине.
+  const { reasonOf } = await import('../src/providers/http.js');
+  assert.equal(reasonOf({ code: 'no_key' }), 'no_key');
+  assert.equal(reasonOf(Object.assign(new Error(), { name: 'AbortError' })), 'timeout');
+  assert.equal(reasonOf(new TypeError('failed to fetch')), 'network');
+  assert.equal(reasonOf(null), 'unknown');
+  const long = reasonOf({ code: 'x'.repeat(200) });
+  assert.ok(long.length <= 40, 'причина мусить лишатися короткою: ' + long.length);
+});
+
+test('у продукті немає alert(): він блокує сторінку і нічого не пояснює', async () => {
+  // На iPhone системний alert виглядає як поломка телефона й не лишає
+  // людині жодного шляху далі. Провал показується екраном застосунку.
+  const offenders = [];
+  for (const file of jsFilesIn('src')) {
+    const src = readFileSync(file, 'utf8');
+    let inBlock = false;
+    src.split('\n').forEach((raw, i) => {
+      // Коментарі вирізаються, інакше тест падає на власному ж поясненні
+      // про те, чому alert() заборонений.
+      let line = raw;
+      if (inBlock) {
+        const end = line.indexOf('*/');
+        if (end === -1) return;
+        line = line.slice(end + 2);
+        inBlock = false;
+      }
+      const openBlock = line.indexOf('/*');
+      if (openBlock !== -1) {
+        const close = line.indexOf('*/', openBlock + 2);
+        if (close === -1) { inBlock = true; line = line.slice(0, openBlock); }
+        else line = line.slice(0, openBlock) + line.slice(close + 2);
+      }
+      const lineComment = line.indexOf('//');
+      if (lineComment !== -1) line = line.slice(0, lineComment);
+      if (/(^|[^.\w])alert\s*\(/.test(line)) offenders.push(`${file}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(offenders, [], 'alert() знайдено тут: ' + offenders.join(', '));
+});

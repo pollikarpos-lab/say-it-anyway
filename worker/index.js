@@ -96,6 +96,14 @@ async function handleStt(request, env) {
       console.error('stt_forbidden', res.status);
       return fail('stt_forbidden', 'Ключ не має дозволу на розпізнавання мовлення.', 502);
     }
+    // 429 на акаунті з лімітом витрат майже завжди означає одне: гроші
+    // скінчилися. Це не збій, який мине сам, і людині не можна казати
+    // «спробуйте ще раз» — повтор не допоможе. Окремий код, щоб і в
+    // статистиці це не губилося серед інших падінь.
+    if (res.status === 429) {
+      console.error('stt_quota', res.status);
+      return fail('quota', 'Розпізнавання тимчасово вимкнене: вичерпано ліміт на нашому боці.', 503);
+    }
     return fail('stt_failed', 'Не вдалося розпізнати запис.', 502);
   }
   const data = await res.json();
@@ -141,6 +149,10 @@ async function handleAnalyze(request, env) {
     if (res.status === 401 || res.status === 403) {
       console.error('llm_forbidden', res.status, path);
       return fail('llm_forbidden', 'Ключ не має дозволу на цей спосіб розбору.', 502);
+    }
+    if (res.status === 429) {
+      console.error('llm_quota', res.status);
+      return fail('quota', 'Розбір тимчасово вимкнений: вичерпано ліміт на нашому боці.', 503);
     }
     return fail('analyze_failed', 'Розбір не вдався.', 502);
   }

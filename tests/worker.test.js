@@ -302,3 +302,29 @@ test('коли статистика справді зламалася, вона 
   assert.equal(res.status, 500);
   assert.ok((await res.text()).includes('сховище недоступне'));
 });
+
+test('вичерпаний ліміт OpenAI має власний код, а не «спробуйте ще раз»', async () => {
+  // 429 на акаунті з лімітом витрат означає, що скінчилися гроші. Повтор
+  // не допоможе, і казати людині «спробуйте ще раз» — обманювати її.
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response('rate limited', { status: 429 });
+  try {
+    const fd = new FormData();
+    fd.append('audio', new Blob([new Uint8Array(64)], { type: 'audio/webm' }), 'a.webm');
+    const res = await worker.fetch(
+      new Request('https://example.com/api/stt', { method: 'POST', body: fd }),
+      { ...ENV, OPENAI_API_KEY: 'k' });
+    assert.equal(res.status, 503);
+    assert.equal((await res.json()).error, 'quota');
+
+    const res2 = await worker.fetch(
+      new Request('https://example.com/api/analyze', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ transcript: 'I am worried about my future.', targets: [] }),
+      }),
+      { ...ENV, OPENAI_API_KEY: 'k' });
+    assert.equal(res2.status, 503);
+    assert.equal((await res2.json()).error, 'quota');
+  } finally { globalThis.fetch = realFetch; }
+});

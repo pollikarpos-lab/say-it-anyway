@@ -2,10 +2,18 @@ import { h, mount } from '../lib/dom.js';
 import * as store from '../lib/storage.js';
 import { track, flush, clearDevice } from '../lib/analytics.js';
 import { getProviders, textAsTranscript } from '../providers/index.js';
+import { reasonOf } from '../providers/http.js';
+import { createMockLlm } from '../providers/mock.js';
+
+// Запасний розбір за правилами. Живе в браузері, не потребує ні мережі,
+// ні грошей, і вмикається тільки тоді, коли справжній AI не відповів.
+// Запасний розбір після мовчання сервера — без штучної паузи: людина
+// вже відчекала свій таймаут, другий раз чекати нема за що.
+const fallbackLlm = createMockLlm({ thinkMs: 0, jitterMs: 0 });
 import { detectTargets } from '../providers/mock.js';
 import { detectCrisis } from '../lib/safety.js';
 import { LandingScreen } from '../screens/landing.js';
-import { OnboardingScreen, ModeScreen, ONBOARDING_QUESTIONS, ONBOARDING_TOTAL } from '../screens/onboarding.js';
+import { OnboardingScreen, ModeScreen, ThemeScreen, ONBOARDING_QUESTIONS, ONBOARDING_TOTAL } from '../screens/onboarding.js';
 import { RouteScreen } from '../screens/route-home.js';
 import { LessonScreen, stepsOf, splitSentences } from '../screens/lesson.js';
 import { CrisisScreen } from '../screens/crisis.js';
@@ -26,7 +34,7 @@ function freshLesson() {
   return {
     day: 1, step: 0, audioBlob: null, durationMs: 0, transcript: null, analysis: null,
     retakes: 0, savedPhrase: null, pickedPhrase: null, textMode: false, textDraft: '',
-    micError: null, processingNote: '', crisis: false,
+    micError: null, processingNote: '', crisis: false, sttError: null,
     shadowIndex: 0, shadowDone: [], shadowRec: {}, shadowMs: 0,
     templateSlots: {}, templateSentence: '',
   };
@@ -103,10 +111,25 @@ function render() {
         value: state.mode, index: ONBOARDING_TOTAL - 1, total: ONBOARDING_TOTAL,
         onPick: (v) => { state.mode = v; render(); },
         onBack: () => { obIndex = ONBOARDING_QUESTIONS.length - 1; go('#/onboarding'); },
+        onDone: () => go('#/theme'),
+      }));
+
+    case 'theme':
+      return mount(root, ThemeScreen({
+        value: state.activeRoute, index: ONBOARDING_TOTAL - 1, total: ONBOARDING_TOTAL,
+        onPick: (id) => { state.activeRoute = id; render(); },
+        onBack: () => go('#/mode'),
         onDone: () => {
-          Object.assign(state, draft, { onboarded: true, activeDay: nextDay(state.completedDays, state.activeRoute) });
+          // activeDay рахується вже для ОБРАНОЇ теми, а не для тієї, що
+          // стояла за замовчуванням: інакше людина, яка вибрала іншу
+          // тему, відкрила б застосунок не на тому дні.
+          Object.assign(state, draft, {
+            onboarded: true,
+            activeDay: nextDay(state.completedDays, state.activeRoute),
+          });
           persist();
           track('onboarding_completed', { mode: state.mode });
+          track('route_chosen', { route: state.activeRoute, source: 'onboarding' });
           go('#/route');
         },
       }));
@@ -180,6 +203,7 @@ function routeHome() {
     state,
     onSwitchRoute: (id) => {
       switchRoute(id);
+      track('route_chosen', { route: id, source: 'route_switch' });
       track('lesson_started', { day: 1, mode: state.mode, source: 'route_switch' });
       go('#/route');
     },
@@ -286,19 +310,36 @@ function lessonCtx(lesson) {
       ls.step = SEQ.indexOf('processing');
       render();
       try {
+        ls.sttError = null;
         const t = await providers.stt.transcribe(ls.audioBlob, { durationMs: ls.durationMs, lang: 'en', day: ls.day, routeId: state.activeRoute });
         // Аудіо більше не потрібне — видаляємо одразу, як і обіцяно.
         ls.audioBlob = null;
         track('transcription_succeeded', { day: ls.day, provider: t.provider });
         await afterTranscript(t, lesson);
       } catch (err) {
-        track('transcription_failed', { day: ls.day, reason: (err && err.name) || 'error' });
+        // Причина зберігається й показується людині словами. Раніше тут
+        // був системний alert без жодного пояснення, а в аналітику йшло
+        // «Error» — тобто на питання «чому не спрацювало» не було
+        // відповіді ні в неї, ні в нас.
+        //
+        // Аудіо НЕ видаляємо: якщо розпізнавання не вдалося, у людини має
+        // лишитися те, що вона щойно сказала, щоб надіслати ще раз.
+        ls.sttError = reasonOf(err);
+        track('transcription_failed', { day: ls.day, reason: ls.sttError });
         ls.processingNote = '';
         ls.transcript = null;
         ls.step = SEQ.indexOf('review');
         render();
-        alert('Не вдалося розпізнати запис. Спробуйте ще раз або пройдіть урок текстом.');
       }
+    },
+
+    // Повторний розбір по вже наявній транскрипції — без перезапису голосу.
+    retryAnalysis: async () => {
+      if (!ls.transcript) return;
+      ls.processingNote = 'Пробую розібрати ще раз…';
+      ls.step = SEQ.indexOf('processing');
+      render();
+      await afterTranscript(ls.transcript, lesson);
     },
 
     submitText: async (text) => {
@@ -349,13 +390,28 @@ async function afterTranscript(t, lesson) {
   } catch (err) {
     // Тут була діра: провал розбору підміняв себе «порожнім розбором», і
     // далі екран показував текст користувача як покращену версію. Тобто
-    // помилка мережі виглядала як «у тебе все правильно». Тепер провал
-    // лишається провалом і так і називається.
-    track('analysis_failed', { day: ls.day, reason: (err && err.name) || 'error' });
-    ls.analysis = {
-      corrections: [], improved: t.text, usedTargets: [], totalFound: 0,
-      isDemo: false, failed: true, provider: 'failed',
-    };
+    // помилка мережі виглядала як «у тебе все правильно». Провал лишається
+    // провалом і так і називається.
+    //
+    // Але порожній екран — не єдиний чесний варіант. У нас є повноцінний
+    // розбір за правилами, який працює прямо в браузері. Коли сервер
+    // мовчить, людина отримує його — і може пройти день до кінця, замість
+    // упертися в стіну. Умова одна: він мусить бути ПІДПИСАНИЙ як розбір
+    // за правилами, а не виданий за AI. Видати простий розбір за складний
+    // було б тією самою брехнею, тільки приємнішою на вигляд.
+    track('analysis_failed', { day: ls.day, reason: reasonOf(err) });
+    try {
+      const local = await fallbackLlm.analyze({
+        transcript: t.text, targets: lesson.targets,
+      });
+      ls.analysis = { ...local, isDemo: false, fellBack: true, provider: 'rule-based-fallback' };
+    } catch {
+      // Навіть правила не спрацювали — тоді це чистий провал.
+      ls.analysis = {
+        corrections: [], improved: t.text, usedTargets: [], totalFound: 0,
+        isDemo: false, failed: true, provider: 'failed',
+      };
+    }
   }
   ls.step = stepsOf(lesson).indexOf('transcript');
   render();

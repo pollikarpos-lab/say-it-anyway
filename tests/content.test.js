@@ -69,7 +69,7 @@ test('день 6 адресує відповідь іншій людині', () 
 
 test('день 7 має найменше помилок у демо — прогрес видно і там', async () => {
   const { createMockLlm } = await import('../src/providers/mock.js');
-  const llm = createMockLlm();
+  const llm = createMockLlm({ thinkMs: 0, jitterMs: 0 });
   const r3 = await llm.analyze({ transcript: LESSONS[3].demoTranscript, targets: LESSONS[3].targets });
   const r7 = await llm.analyze({ transcript: L7.demoTranscript, targets: L7.targets });
   assert.ok(r7.totalFound < r3.totalFound, `день 7: ${r7.totalFound}, день 3: ${r3.totalFound}`);

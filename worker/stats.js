@@ -47,9 +47,28 @@ export async function statsPage(env) {
     'WHERE name = ? AND day IS NOT NULL GROUP BY day ORDER BY day'
   ).bind('lesson_completed').all();
 
+  // З якої теми люди починають. Заради цього й з'явився вибір теми на
+  // старті: доти всі мовчки починали зі страху, і дізнатися, чи це та
+  // тема, по яку вони прийшли, було нізвідки.
+  const byRoute = await db.prepare(
+    "SELECT json_extract(props, '$.route') AS route, " +
+    "json_extract(props, '$.source') AS source, COUNT(DISTINCT device) AS n " +
+    'FROM events WHERE name = ? GROUP BY route, source ORDER BY n DESC LIMIT 20'
+  ).bind('route_chosen').all();
+
   const textPath = await one('SELECT COUNT(DISTINCT device) FROM events WHERE name = ?', 'text_fallback_used');
   const micDenied = await one('SELECT COUNT(DISTINCT device) FROM events WHERE name = ?', 'microphone_permission_denied');
   const failed = await one('SELECT COUNT(*) FROM events WHERE name = ?', 'transcription_failed');
+  const analysisFailed = await one('SELECT COUNT(*) FROM events WHERE name = ?', 'analysis_failed');
+
+  // Причини збоїв. Саме через їх відсутність перший живий провал у
+  // тестувальниці (20.09) неможливо було пояснити: подія писала
+  // «Error», а екран не показував нічого. Тепер клієнт надсилає код
+  // («no_key», «timeout», «network», «too_long»), і він видно тут.
+  const reasons = await db.prepare(
+    "SELECT name, json_extract(props, '$.reason') AS reason, COUNT(*) AS n " +
+    'FROM events WHERE name IN (?, ?) GROUP BY name, reason ORDER BY n DESC LIMIT 12'
+  ).bind('transcription_failed', 'analysis_failed').all();
 
   const bar = (pct) =>
     `<div class="bar"><i style="width:${pct}%"></i></div>`;
@@ -57,6 +76,45 @@ export async function statsPage(env) {
   const funnelHtml = rows.map(r => `
     <tr><td>${esc(r.label)}</td><td class="n">${r.n}</td>
     <td class="p">${r.pct}%</td><td class="b">${bar(r.pct)}</td></tr>`).join('');
+
+  const reasonLabel = {
+    no_key: 'ключ не налаштований на сервері',
+    stt_forbidden: 'OpenAI не прийняв запит на розпізнавання',
+    llm_forbidden: 'OpenAI не прийняв запит на розбір',
+    bad_stt: 'невідома адреса розпізнавання',
+    bad_model: 'невідома назва моделі',
+    analyze_failed: 'модель відповіла не так, як очікували',
+    blocked: 'відповідь не пройшла фільтр безпеки',
+    quota: 'ВИЧЕРПАНО ЛІМІТ OPENAI — потрібні гроші на рахунку',
+    stt_failed: 'сервер розпізнавання відповів помилкою',
+    stt_empty: 'у записі не почуто мовлення',
+    too_long: 'запис завеликий',
+    no_audio: 'аудіо не дійшло',
+    timeout: 'не дочекалися відповіді',
+    network: 'зник інтернет у людини',
+    unknown: 'причина невідома',
+  };
+  const reasonsHtml = (reasons.results || []).map(r => {
+    const code = r.reason || 'unknown';
+    const what = r.name === 'analysis_failed' ? 'розбір' : 'розпізнавання';
+    return `<tr><td>${esc(what)}: ${esc(reasonLabel[code] || code)}
+      <span class="muted" style="font-size:.78rem"> (${esc(code)})</span></td>
+      <td class="n">${esc(r.n)}</td></tr>`;
+  }).join('') || '<tr><td colspan="2" class="muted">Збоїв не зафіксовано.</td></tr>';
+
+  const routeLabel = {
+    'fear-7': 'Не бійся говорити (страх)',
+    'alone-7': 'Далеко від дому (самотність)',
+    'compare-7': 'Хто я, коли всі попереду (порівняння)',
+    'joy-7': 'Помітити, що вже є (вдячність)',
+    'work-7': 'Те, що я роблю (справа)',
+  };
+  const routesHtml = (byRoute.results || []).map(r => {
+    const where = r.source === 'route_switch' ? 'після фіналу' : 'на старті';
+    return `<tr><td>${esc(routeLabel[r.route] || r.route || '—')}
+      <span class="muted" style="font-size:.78rem"> · ${esc(where)}</span></td>
+      <td class="n">${esc(r.n)}</td></tr>`;
+  }).join('') || '<tr><td colspan="2" class="muted">Ще ніхто не обирав тему.</td></tr>';
 
   const daysHtml = (byDay.results || []).map(r =>
     `<tr><td>День ${esc(r.day)}</td><td class="n">${esc(r.n)}</td></tr>`).join('')
@@ -103,11 +161,18 @@ export async function statsPage(env) {
   <h2>Завершені дні</h2>
   <table>${daysHtml}</table>
 
+  <h2>З якої теми починають</h2>
+  <table>${routesHtml}</table>
+
+  <h2>Чому падало</h2>
+  <table>${reasonsHtml}</table>
+
   <h2>Проблеми</h2>
   <table>
     <tr><td>Пішли текстом замість голосу</td><td class="n">${textPath}</td></tr>
     <tr><td>Заборонили мікрофон</td><td class="n">${micDenied}</td></tr>
     <tr><td>Розпізнавання впало</td><td class="n">${failed}</td></tr>
+    <tr><td>Розбір не вдався</td><td class="n">${analysisFailed}</td></tr>
   </table>
 
   <p class="note">Тут немає й не може бути тексту відповідей, транскрипцій,

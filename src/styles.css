@@ -317,6 +317,14 @@ em, .serif-em {
 }
 .card--lift { box-shadow: var(--shadow-1); }
 
+/* Картка збою: помітна, але не тривожна. Червоного тут свідомо немає —
+   людина не зробила нічого поганого, зламалося в нас. */
+.card--warn {
+  background: var(--clay-soft);
+  border-color: var(--clay);
+}
+.card--warn .eyebrow { color: var(--warn); }
+
 .layer { border-radius: var(--radius); padding: 20px; margin-bottom: 14px; border: 1px solid; }
 .layer__tag {
   display: inline-flex; align-items: center; gap: 7px;
