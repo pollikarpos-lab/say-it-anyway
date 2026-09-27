@@ -2,6 +2,7 @@ import { h, icon } from '../lib/dom.js';
 import { getRoute, ROUTES } from '../content/routes.js';
 import { isDayUnlocked, builtDays, routeComplete } from '../content/lessons.js';
 import { siteFoot } from '../app/ui.js';
+import { track } from '../lib/analytics.js';
 
 export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onSwitchRoute }) {
   const routeId = state.activeRoute || 'fear-7';
@@ -58,6 +59,37 @@ export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onSwitch
             h('span', n ? `Пройдено днів: ${n}` : r.blurb || r.promise),
           ));
         }),
+      ) : null,
+
+      // Анонс інших тем. Видно ЗАВЖДИ, відкрити не можна.
+      //
+      // Правило «одна сімка за раз» лишається: двері відчиняються лише
+      // тому, хто дійшов до кінця. Але мовчати про те, що попереду є ще
+      // двадцять вісім днів, — значить виглядати застосунком на тиждень
+      // і на цьому закінчитися.
+      //
+      // Дотик до анонсу — це і є вимірювання інтересу. Він коштує людині
+      // нічого й каже нам більше, ніж завершення відкритої теми: з
+      // п'ятнадцятьма тестувальниками п'ять відкритих тем дали б по три
+      // людини на тему, тобто нуль сигналу по кожній.
+      !finished && ROUTES.length > 1 ? h('div', { style: { marginTop: '26px', marginBottom: '6px' } },
+        h('p.eyebrow', 'Що далі'),
+        h('p.tiny', { style: { marginBottom: '12px' } },
+          `Ще ${ROUTES.length - 1} теми, по сім днів кожна. Вони відкриються, коли ти пройдеш цю — по одній за раз.`),
+        ...ROUTES.filter(r => r.id !== routeId).map(r => h('details.peek', {
+          ontoggle: (e) => { if (e.target.open) track('route_peeked', { route: r.id }); },
+        },
+          h('summary.peek__head',
+            h('.peek__lock', icon('lock', 14)),
+            h('.peek__body',
+              h('b', r.title),
+              h('span', r.blurb),
+            ),
+          ),
+          h('p.peek__promise', r.promise),
+          h('ol.peek__days', ...r.days.map(d => h('li', `${d.title}`))),
+          h('p.peek__foot', 'Відкриється після сьомого дня цієї теми.'),
+        )),
       ) : null,
 
       h('.route', ...ROUTE.days.map(d => {

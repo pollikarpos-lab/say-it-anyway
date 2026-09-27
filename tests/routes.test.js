@@ -537,19 +537,38 @@ test('кожен маршрут тримає ту саму форму', () => {
   assert.equal(total, ROUTES.length * 7);
 });
 
-test('вибір теми на старті: усі теми доступні новачкові', async () => {
-  // Доти `activeRoute` був зашитий у 'fear-7', і людина, яка прийшла
-  // через самотність або роботу, своєї теми не бачила взагалі: двері в
-  // інші відчиняються лише після завершення першої. П'ять написаних тем
-  // працювали на одну.
+test('на старті теми НЕ обирають — онбординг закінчується режимом', async () => {
+  // Свідоме повернення назад. Екран «З чого почнеш» існував і працював,
+  // але на тесті з п'ятнадцятьма людьми п'ять відкритих тем дали б по
+  // три людини на тему — нуль сигналу по кожній. Усі йдуть однією
+  // сімкою, решта показується як замкнений анонс.
   const { ONBOARDING_TOTAL, ONBOARDING_QUESTIONS } = await import('../src/screens/onboarding.js');
-  // Кроків онбордингу тепер на два більше за питання: режим і тема.
-  assert.equal(ONBOARDING_TOTAL, ONBOARDING_QUESTIONS.length + 2);
-  // Кожна оголошена тема мусить мати чим показатися на цьому екрані.
+  assert.equal(ONBOARDING_TOTAL, ONBOARDING_QUESTIONS.length + 1,
+    'кроків онбордингу — питання плюс екран режиму, без вибору теми');
+
+  const ob = await import('../src/screens/onboarding.js');
+  assert.equal(typeof ob.ThemeScreen, 'undefined',
+    'екран вибору теми прибраний, а не лишений мертвим кодом');
+});
+
+test('анонс замкненої теми має чим показатися', async () => {
+  // Картка анонсу показує назву, короткий опис, обіцянку на сім днів і
+  // назви самих днів. Якщо темі бракує хоч одного — на екрані буде
+  // порожнє місце там, де людина чекає причину зацікавитися.
   for (const r of ROUTES) {
     assert.ok(r.title && r.blurb, r.id + ': назва й короткий опис');
     assert.ok(r.blurb.length < 90, r.id + ': опис має вміщатися в картку');
+    assert.ok(r.promise && r.promise.length > 20, r.id + ': обіцянка на сім днів');
+    assert.equal(r.days.length, 7, r.id + ': сім днів');
+    for (const d of r.days) assert.ok(d.title, `${r.id} день ${d.day}: назва`);
   }
+});
+
+test('дотик до анонсу оголошений як подія', async () => {
+  const { EVENTS, ALLOWED_PROPS } = await import('../src/lib/analytics.js');
+  assert.ok(EVENTS.includes('route_peeked'),
+    'без оголошення track() мовчки відкине подію, і інтересу ми не побачимо');
+  assert.ok(ALLOWED_PROPS.has('route'));
 });
 
 test('подія вибору теми оголошена і несе id маршруту', async () => {

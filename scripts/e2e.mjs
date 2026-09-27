@@ -154,47 +154,45 @@ try {
   check('екран вибору режиму', has(await b.eval(text()), 'Що тобі ближче зараз'));
   await b.shot(SHOTS + '03-mode.png', { full: true });
   await b.eval(clickText('Я християнин', '.choice')); await wait(200);
-  await b.eval(clickText('Далі')); await wait(400);
+  await b.eval(clickText('Почати')); await wait(450);
 
-  // Вибір теми на старті. До цього кожен новачок мовчки починав зі
-  // страху, і решта написаних тем працювали на одну.
-  const themeTxt = await b.eval(text());
-  check('екран вибору теми', has(themeTxt, 'З чого почнеш'));
-  check('усі п\u2019ять тем показані на старті',
-    ['Не бійся говорити', 'Далеко від дому', 'Хто я, коли всі попереду',
-     'Помітити, що вже є', 'Те, що я роблю'].every(t => has(themeTxt, t)));
-  check('сказано, що інші теми не зникнуть', has(themeTxt, 'нікуди не подінуться'));
-  // На повному скриншоті липка панель накриває п'яту тему, і це виглядає
-  // як обрізаний список. Перевіряємо не оком, а числом: після прокрутки
-  // до кінця остання картка мусить бути вище за панель.
-  const themeClear = await b.eval(`(() => {
-    window.scrollTo(0, document.body.scrollHeight);
-    const bar = document.querySelector('.actionbar');
-    const cards = [...document.querySelectorAll('.choice')];
-    const last = cards[cards.length - 1];
-    if (!bar || !last) return -1;
-    return Math.round(bar.getBoundingClientRect().top - last.getBoundingClientRect().bottom);
-  })()`);
-  check('вибір теми: остання тема видна повністю після прокрутки',
-    themeClear >= 0, `запас ${themeClear}px`);
-  await b.eval(`window.scrollTo(0, 0)`); await wait(150);
-  await b.shot(SHOTS + '04-theme.png', { full: true });
-  // Беремо НЕ першу тему: саме це раніше було неможливо.
-  await b.eval(clickText('Далеко від дому', '.choice')); await wait(200);
-  check('вибір теми записався в стан',
-    await b.eval(`window.__SIA__.state.activeRoute === 'alone-7'`));
-  await b.eval(clickText('Почати')); await wait(400);
-  check('новачок потрапив саме в обрану тему',
-    has(await b.eval(text()), 'Далеко від дому'));
-  check('і день перший саме цієї теми',
-    await b.eval(`window.__SIA__.state.activeRoute === 'alone-7'
-      && (window.__SIA__.state.completedDays || []).length === 0`));
+  // Теми на старті НЕ обирають: усі йдуть першою сімкою. Решта чотири
+  // стоять на головному як замкнений анонс — видно, що є, але не
+  // відкривається. Саме дотик до анонсу міряє інтерес.
+  const homeTxt = await b.eval(text());
+  check('новачок одразу потрапив у першу тему',
+    await b.eval(`window.__SIA__.state.activeRoute === 'fear-7'
+      && window.__SIA__.state.onboarded === true`));
+  check('екрана вибору теми на старті більше немає', !has(homeTxt, 'З чого почнеш'));
+  check('анонс інших тем показано', has(homeTxt, 'Що далі'));
+  check('усі чотири замкнені теми названі',
+    ['Далеко від дому', 'Хто я, коли всі попереду',
+     'Помітити, що вже є', 'Те, що я роблю'].every(t => has(homeTxt, t)));
+  check('анонсів рівно чотири — активна тема себе не анонсує',
+    await b.eval(`document.querySelectorAll('.peek').length === 4`));
 
-  // Далі прогін іде першим маршрутом, як і раніше: повертаємося на нього
-  // через той самий екран вибору, щоб не обходити продукт зсередини.
-  // Саме перезавантаження, а не render(): localStorage.clear() не чіпає
-  // стан, який уже лежить у пам'яті вкладки, і застосунок намалював би
-  // старий вибір теми.
+  // Замкнене мусить бути замкненим. Картка анонсу — не кнопка: дотик
+  // розкриває опис і не сміє перемкнути тему.
+  await b.eval(`(() => {
+    const d = [...document.querySelectorAll('.peek')]
+      .find(x => x.textContent.includes('Далеко від дому'));
+    d.querySelector('summary').click();
+  })()`); await wait(250);
+  const openedTxt = await b.eval(text());
+  check('анонс розкриває дні теми', has(openedTxt, 'Самітних — до дому'));
+  check('сказано, коли тема відкриється', has(openedTxt, 'Відкриється після сьомого дня'));
+  check('дотик до анонсу НЕ перемикає тему',
+    await b.eval(`window.__SIA__.state.activeRoute === 'fear-7'`));
+  // Поля події лежать ПЛОСКО, без вкладеного props — перший варіант цієї
+  // перевірки шукав e.props.route і тому не бачив нічого.
+  check('дотик до анонсу записався як подія',
+    await b.eval(`(JSON.parse(localStorage.getItem('sia.events') || '[]') || [])
+      .some(e => e.name === 'route_peeked' && e.route === 'alone-7')`));
+  await b.shot(SHOTS + '04-peek.png', { full: true });
+
+  // Далі прогін іде першим маршрутом. Починаємо з чистого аркуша:
+  // саме перезавантаження, а не render(), бо localStorage.clear() не
+  // чіпає стан, який уже лежить у пам'яті вкладки.
   await b.eval(`localStorage.clear()`);
   await b.goto(URL_BASE); await wait(600);
   await b.eval(clickText('Спробувати безкоштовно')); await wait(350);
@@ -206,9 +204,7 @@ try {
     await b.eval(clickText(label)); await wait(300);
   }
   await b.eval(clickText('Я християнин', '.choice')); await wait(200);
-  await b.eval(clickText('Далі')); await wait(350);
-  await b.eval(clickText('Не бійся говорити', '.choice')); await wait(200);
-  await b.eval(clickText('Почати')); await wait(400);
+  await b.eval(clickText('Почати')); await wait(450);
 
   /* ═══════════ 3. Маршрут ═══════════ */
   const routeTxt = await b.eval(text());

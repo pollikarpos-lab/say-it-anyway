@@ -749,3 +749,45 @@ em, .serif-em {
 @media (min-width: 620px) {
   :root { --gutter: 26px; }
 }
+
+/* ── Анонс інших тем ──────────────────────────────────────────
+   Замкнена картка: видно, що є, і про що, але не відкривається.
+   Ніколи не виглядає як кнопка — інакше дотик обіцяв би вхід.   */
+.peek {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  padding: 13px 15px;
+  margin-bottom: 8px;
+}
+.peek + .peek { margin-top: 0; }
+.peek__head {
+  display: flex; align-items: flex-start; gap: 11px;
+  cursor: pointer; list-style: none;
+}
+.peek__head::-webkit-details-marker { display: none; }
+.peek__head:focus-visible { outline: 2px solid var(--clay); outline-offset: 3px; border-radius: 8px; }
+.peek__lock {
+  flex: 0 0 auto; margin-top: 2px;
+  color: var(--muted); opacity: .75;
+}
+.peek__body { min-width: 0; }
+.peek__body b { display: block; color: var(--ink); font-weight: 560; }
+.peek__body span {
+  display: block; margin-top: 3px;
+  font-size: .86rem; color: var(--muted); line-height: 1.45;
+}
+.peek__promise {
+  margin: 12px 0 0; padding-top: 11px;
+  border-top: 1px solid var(--line-soft);
+  font-family: var(--font-serif); font-size: .98rem;
+  line-height: 1.5; color: var(--ink-2);
+}
+.peek__days {
+  margin: 11px 0 0; padding-left: 20px;
+  font-size: .85rem; color: var(--muted); line-height: 1.6;
+}
+.peek__days li { padding-left: 2px; }
+.peek__foot {
+  margin: 11px 0 0; font-size: .78rem; color: var(--sage);
+}

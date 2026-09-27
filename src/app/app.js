@@ -13,7 +13,7 @@ const fallbackLlm = createMockLlm({ thinkMs: 0, jitterMs: 0 });
 import { detectTargets } from '../providers/mock.js';
 import { detectCrisis } from '../lib/safety.js';
 import { LandingScreen } from '../screens/landing.js';
-import { OnboardingScreen, ModeScreen, ThemeScreen, ONBOARDING_QUESTIONS, ONBOARDING_TOTAL } from '../screens/onboarding.js';
+import { OnboardingScreen, ModeScreen, ONBOARDING_QUESTIONS, ONBOARDING_TOTAL } from '../screens/onboarding.js';
 import { RouteScreen } from '../screens/route-home.js';
 import { LessonScreen, stepsOf, splitSentences } from '../screens/lesson.js';
 import { CrisisScreen } from '../screens/crisis.js';
@@ -111,25 +111,15 @@ function render() {
         value: state.mode, index: ONBOARDING_TOTAL - 1, total: ONBOARDING_TOTAL,
         onPick: (v) => { state.mode = v; render(); },
         onBack: () => { obIndex = ONBOARDING_QUESTIONS.length - 1; go('#/onboarding'); },
-        onDone: () => go('#/theme'),
-      }));
-
-    case 'theme':
-      return mount(root, ThemeScreen({
-        value: state.activeRoute, index: ONBOARDING_TOTAL - 1, total: ONBOARDING_TOTAL,
-        onPick: (id) => { state.activeRoute = id; render(); },
-        onBack: () => go('#/mode'),
         onDone: () => {
-          // activeDay рахується вже для ОБРАНОЇ теми, а не для тієї, що
-          // стояла за замовчуванням: інакше людина, яка вибрала іншу
-          // тему, відкрила б застосунок не на тому дні.
+          // activeDay рахується для активного маршруту, а не з нуля:
+          // людина могла вже щось пройти до того, як домалювався профіль.
           Object.assign(state, draft, {
             onboarded: true,
             activeDay: nextDay(state.completedDays, state.activeRoute),
           });
           persist();
           track('onboarding_completed', { mode: state.mode });
-          track('route_chosen', { route: state.activeRoute, source: 'onboarding' });
           go('#/route');
         },
       }));

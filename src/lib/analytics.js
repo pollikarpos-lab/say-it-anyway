@@ -18,7 +18,7 @@ export const EVENTS = [
   'voice_recording_started','voice_submitted','transcription_succeeded','transcription_failed',
   'feedback_shown','improved_audio_played','retry_started','phrase_saved','lesson_completed',
   'app_install_prompt_shown','app_installed','recording_deleted','user_data_deleted',
-  'crisis_screen_shown','text_fallback_used','analysis_failed','route_chosen',
+  'crisis_screen_shown','text_fallback_used','analysis_failed','route_chosen','route_peeked',
 ];
 
 const KEY = 'sia.events';

@@ -50,6 +50,15 @@ export async function statsPage(env) {
   // З якої теми люди починають. Заради цього й з'явився вибір теми на
   // старті: доти всі мовчки починали зі страху, і дізнатися, чи це та
   // тема, по яку вони прийшли, було нізвідки.
+  // Скільки РІЗНИХ людей відкривали анонс кожної замкненої теми. Це
+  // найдешевший наявний вимір інтересу: дотик нічого не коштує людині,
+  // а нам каже, куди вона хоче далі. Рахуємо пристрої, не дотики, —
+  // інакше один цікавий перегортач переважив би десятьох.
+  const byPeek = await db.prepare(
+    "SELECT json_extract(props, '$.route') AS route, COUNT(DISTINCT device) AS n " +
+    'FROM events WHERE name = ? GROUP BY route ORDER BY n DESC LIMIT 20'
+  ).bind('route_peeked').all();
+
   const byRoute = await db.prepare(
     "SELECT json_extract(props, '$.route') AS route, " +
     "json_extract(props, '$.source') AS source, COUNT(DISTINCT device) AS n " +
@@ -116,6 +125,11 @@ export async function statsPage(env) {
       <td class="n">${esc(r.n)}</td></tr>`;
   }).join('') || '<tr><td colspan="2" class="muted">Ще ніхто не обирав тему.</td></tr>';
 
+  const peeksHtml = (byPeek.results || []).map(r =>
+    `<tr><td>${esc(routeLabel[r.route] || r.route || '—')}</td>
+      <td class="n">${esc(r.n)}</td></tr>`
+  ).join('') || '<tr><td colspan="2" class="muted">Анонси ще ніхто не відкривав.</td></tr>';
+
   const daysHtml = (byDay.results || []).map(r =>
     `<tr><td>День ${esc(r.day)}</td><td class="n">${esc(r.n)}</td></tr>`).join('')
     || '<tr><td colspan="2" class="muted">Ще жодного завершеного дня.</td></tr>';
@@ -163,6 +177,12 @@ export async function statsPage(env) {
 
   <h2>З якої теми починають</h2>
   <table>${routesHtml}</table>
+
+  <h2>Які теми відкривали</h2>
+  <p class="note">Замкнені теми на головному екрані. Людина торкнулася
+  картки, щоб подивитися, що всередині, — це інтерес до наступної сімки,
+  а не її проходження.</p>
+  <table>${peeksHtml}</table>
 
   <h2>Чому падало</h2>
   <table>${reasonsHtml}</table>
