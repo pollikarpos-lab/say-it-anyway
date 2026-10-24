@@ -12,6 +12,7 @@ import { buildMessages, parseAnalysis, extractText, buildRequestBody } from './p
 import { filterAiOutput } from '../src/lib/safety.js';
 import { EVENTS, ALLOWED_PROPS } from '../src/lib/analytics.js';
 import { statsPage } from './stats.js';
+import { ensureUsageTable, callerOf, checkAndCount, limitsEnabled } from './ratelimit.js';
 
 const OPENAI = 'https://api.openai.com/v1';
 
@@ -289,6 +290,23 @@ export default {
     }
     if (request.method !== 'POST') return fail('method', 'Тільки POST.', 405);
     if (!sameOrigin(request)) return fail('origin', 'Запит з чужого джерела.', 403);
+
+    // Межа на кількість запитів з одного пристрою. Чому саме так, а не
+    // через Origin — у коментарі на початку worker/ratelimit.js.
+    //
+    // Події аналітики не рахуються: вони нічого не коштують і не ходять
+    // в OpenAI, а ось їхня втрата зробила б статистику сліпою саме тоді,
+    // коли щось пішло не так.
+    const costly = url.pathname === '/api/stt' || url.pathname === '/api/analyze';
+    if (costly && env.DB && limitsEnabled(env)) {
+      await ensureUsageTable(env.DB);
+      const gate = await checkAndCount(env.DB, callerOf(request));
+      if (!gate.ok) {
+        console.error('rate_limited', gate.scope, gate.used, gate.limit);
+        return fail('rate_limited',
+          'Забагато запитів із цього пристрою за короткий час. Спробуй за годину.', 429);
+      }
+    }
 
     try {
       if (url.pathname === '/api/stt') return await handleStt(request, env);

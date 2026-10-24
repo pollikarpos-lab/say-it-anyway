@@ -4,9 +4,25 @@
 // НЕ ПЕРЕВІРЕНІ на реальному сервері — вони є як точка розширення.
 
 import { dropEmptyCorrections } from '../lib/equivalents.js';
+import { deviceId } from '../lib/analytics.js';
 
 // Розпізнавання довше за розбір: спершу вивантажується аудіо, і на
 // мобільному інтернеті саме вивантаження може з'їсти більшу частину часу.
+
+// Ідентифікатор пристрою додається до КОЖНОГО запиту — за ним сервер
+// рахує межу на кількість звернень. Це той самий випадковий рядок, що
+// й в аналітиці: ні з чим не пов'язаний і стирається разом з усіма
+// даними. Якщо його чомусь немає, сервер порахує межу за IP — гірше,
+// але не поламано.
+function deviceHeaders(isForm) {
+  const h = isForm ? {} : { 'content-type': 'application/json' };
+  try {
+    const id = deviceId();
+    if (id) h['x-sia-device'] = id;
+  } catch { /* приватний режим без сховища — підемо без заголовка */ }
+  return h;
+}
+
 const TIMEOUT_MS = 30_000;
 const UPLOAD_TIMEOUT_MS = 60_000;
 
@@ -48,7 +64,7 @@ async function post(url, body, opts = {}) {
       method: 'POST',
       signal: ctrl.signal,
       body: body instanceof FormData ? body : JSON.stringify(body),
-      headers: body instanceof FormData ? undefined : { 'content-type': 'application/json' },
+      headers: deviceHeaders(body instanceof FormData),
     });
     if (!res.ok) {
       // Сервер відповідає {error, message}. Читаємо саме код, а не статус:

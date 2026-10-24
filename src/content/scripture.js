@@ -1231,3 +1231,251 @@ PASSAGES['luk16.10'] = {
     caution: 'Це не обіцянка, що за сумлінність у малому дадуть велике. Речення описує людину, а не винагороду.',
   },
 };
+
+/* ============================================================
+   Маршрут «Те, що я досі ношу» (forgive-7) — прощення.
+   Звірено 04.10.2026.
+
+   Чого тут СВІДОМО немає: Матвія 6:14–15 («а коли ви не будете
+   прощати людям, то й Отець ваш не простить вам»). Вірш правдивий
+   і звірений, але поряд із мовною вправою він прочитався б як вирок
+   людині, якій прощення саме зараз не дається. Застосунок не соромить
+   за те, що важко. Правило те саме, що й з Псалмом 102(103):3.
+   ============================================================ */
+
+PASSAGES['eph4.31-32'] = {
+  id: 'eph4.31-32',
+  refUk: 'До ефесян 4:31–32',
+  refEn: 'Ephesians 4:31–32',
+  uk: {
+    status: 'verified',
+    translation: 'OHIENKO',
+    verses: [
+      { n: 31, text: 'Усяке подратування, і гнів, і лютість, і крик, і лайка нехай буде взято від вас разом із усякою злобою.' },
+      { n: 32, text: 'А ви один до одного будьте ласкаві, милостиві, прощаючи один одного, як і Бог через Христа вам простив!' },
+    ],
+    verifiedAgainst: [
+      { source: 'parafia.org.ua — Біблія за Огієнком', date: '2026-10-04' },
+      { source: 'wordproject.org — українська Біблія', date: '2026-10-04' },
+      { source: 'bible.com, переклад UBIO (Огієнко)', date: '2026-10-04' },
+    ],
+    verifiedNote: 'Джерела розійшлися у вірші 32: bible.com дає «прощаючи один ОДНОМУ», parafia і wordproject — «прощаючи один ОДНОГО». Узято форму двох джерел із трьох. Не «виправляти назад» без третьої перевірки.',
+  },
+  en: {
+    status: 'verified',
+    translation: 'BSB',
+    verses: [
+      { n: 31, text: 'Get rid of all bitterness, rage and anger, outcry and slander, along with every form of malice.' },
+      { n: 32, text: 'Be kind and tenderhearted to one another, forgiving each other just as in Christ God forgave you.' },
+    ],
+    verifiedAgainst: [{ source: 'biblehub.com/bsb — Ephesians 4', date: '2026-10-04' }],
+    verifiedNote: 'Звірено дослівно.',
+  },
+  context: {
+    author: 'Редакторський коментар (людина)',
+    body: 'Павло перелічує те, що накопичується всередині, перш ніж вийде назовні: роздратування, гнів, лютість, крик, лайка. Порядок не випадковий — це сходинки однієї драбини, і внизу неї стоїть щось дрібне, на що колись не звернули уваги. «Нехай буде взято від вас» — не наказ не відчувати, а дозвіл покласти.',
+    caution: 'Тут не сказано, що гнів — гріх, і не сказано, що з кривдником треба знову зблизитися. Сказано тільки, що носити це в собі не обов’язково.',
+  },
+};
+
+PASSAGES['mrk11.25'] = {
+  id: 'mrk11.25',
+  refUk: 'Від Марка 11:25',
+  refEn: 'Mark 11:25',
+  uk: {
+    status: 'verified',
+    translation: 'OHIENKO',
+    verses: [
+      { n: 25, text: 'І коли стоїте на молитві, то прощайте, як маєте що проти кого, щоб і Отець ваш Небесний пробачив вам прогріхи ваші.' },
+    ],
+    verifiedAgainst: [
+      { source: 'wordproject.org — українська Біблія', date: '2026-10-04' },
+      { source: 'bible.com, переклад UBIO (Огієнко)', date: '2026-10-04' },
+    ],
+    verifiedNote: 'Обидва джерела дають вірш слово в слово однаково.',
+  },
+  en: {
+    status: 'verified',
+    translation: 'BSB',
+    verses: [
+      { n: 25, text: 'And when you stand to pray, if you hold anything against another, forgive it, so that your Father in heaven will forgive your trespasses as well.' },
+    ],
+    verifiedAgainst: [{ source: 'biblehub.com/bsb — Mark 11', date: '2026-10-04' }],
+    verifiedNote: 'Звірено дослівно.',
+  },
+  context: {
+    author: 'Редакторський коментар (людина)',
+    body: '«Як маєте що проти кого» — формулювання напрочуд буденне. Не «якщо вас тяжко скривдили», а «якщо щось є». Саме це «щось» зазвичай і лежить роками: не рана, а дрібниця, яку незручно назвати вголос, бо вона здається замалою, щоб про неї говорити.',
+    caution: 'Текст не каже, що прощення — це умова, за якою Бог торгується. Він каже про стан людини, яка стоїть на молитві й водночас тримає щось проти когось: одне заважає другому.',
+  },
+};
+
+PASSAGES['mat18.21-22'] = {
+  id: 'mat18.21-22',
+  refUk: 'Від Матвія 18:21–22',
+  refEn: 'Matthew 18:21–22',
+  uk: {
+    status: 'verified',
+    translation: 'OHIENKO',
+    verses: [
+      { n: 21, text: 'Петро приступив тоді та запитався Його: Господи, скільки разів брат мій може згрішити проти мене, а я маю прощати йому? Чи до семи раз?' },
+      { n: 22, text: 'Ісус промовляє до нього: Не кажу тобі до семи раз, але аж до семидесяти раз по семи!' },
+    ],
+    verifiedAgainst: [
+      { source: 'wordproject.org — українська Біблія', date: '2026-10-04' },
+      { source: 'bible.com, переклад UBIO (Огієнко)', date: '2026-10-04' },
+    ],
+    verifiedNote: 'Обидва джерела дають обидва вірші слово в слово однаково.',
+  },
+  en: {
+    status: 'verified',
+    translation: 'BSB',
+    verses: [
+      { n: 21, text: 'Then Peter came to Jesus and asked, "Lord, how many times shall I forgive my brother who sins against me? Up to seven times?"' },
+      { n: 22, text: 'Jesus answered, "I tell you, not just seven times, but seventy-seven times!"' },
+    ],
+    verifiedAgainst: [{ source: 'biblehub.com/bsb — Matthew 18', date: '2026-10-04' }],
+    verifiedNote: 'Звірено дослівно. BSB дає «seventy-seven times»; інші англійські переклади — «seventy times seven». Грецький оригінал допускає обидва читання, і для нашої вправи це не має значення: суть у тому, що лік не ведеться.',
+  },
+  context: {
+    author: 'Редакторський коментар (людина)',
+    body: 'Петро не питає, чи треба прощати. Він питає, де межа — і сам пропонує сім разів, тобто вже більше, ніж вимагав звичай його часу. Відповідь не збільшує число, а скасовує сам підрахунок. Поки людина рахує, вона ще тримає реєстр.',
+    caution: 'Це не про те, що кривднику треба дозволяти кривдити далі. Безпека й межі — окрема розмова. Текст про те, що лік образ, який ведеться всередині, не захищає нікого.',
+  },
+};
+
+PASSAGES['gen50.19-20'] = {
+  id: 'gen50.19-20',
+  refUk: 'Буття 50:19–20',
+  refEn: 'Genesis 50:19–20',
+  uk: {
+    status: 'verified',
+    translation: 'OHIENKO',
+    verses: [
+      { n: 19, text: 'А Йосип промовив до них: Не бійтеся, бо хіба ж я замість Бога?' },
+      { n: 20, text: 'Ви задумували були на мене зло, та Бог задумав те на добре, щоб зробити, як вийшло сьогодні, щоб заховати при житті великий народ!' },
+    ],
+    verifiedAgainst: [
+      { source: 'bible.com, переклад UBIO (Огієнко)', date: '2026-10-04' },
+      { source: 'wordproject.org — українська Біблія', date: '2026-10-04' },
+    ],
+    verifiedNote: 'Обидва джерела дають обидва вірші слово в слово однаково. Вірш 21 не взято: він про утримання родини, і до теми дня не додає.',
+  },
+  en: {
+    status: 'verified',
+    translation: 'BSB',
+    verses: [
+      { n: 19, text: 'But Joseph replied, "Do not be afraid. Am I in the place of God?' },
+      { n: 20, text: 'As for you, what you intended against me for evil, God intended for good, in order to accomplish a day like this—to preserve the lives of many people.' },
+    ],
+    verifiedAgainst: [{ source: 'biblehub.com/bsb — Genesis 50', date: '2026-10-04' }],
+    verifiedNote: 'Звірено дослівно.',
+  },
+  context: {
+    author: 'Редакторський коментар (людина)',
+    body: 'Йосип говорить це братам, які продали його в рабство. Між тим днем і цим — понад двадцять років. Він не каже, що нічого не було, і не каже, що це було добре: «ви задумували зло» лишається в реченні. Він каже, що зло не стало останнім словом.',
+    caution: 'Цей текст НЕ означає, що кожне зло має прихований добрий сенс, і його не можна казати людині в свіжому болі. Йосип говорить через двадцять років і про своє життя — не про чуже. Ніхто не має права сказати це за іншого.',
+  },
+};
+
+PASSAGES['rom12.17-18'] = {
+  id: 'rom12.17-18',
+  refUk: 'До римлян 12:17–18',
+  refEn: 'Romans 12:17–18',
+  uk: {
+    status: 'verified',
+    translation: 'OHIENKO',
+    verses: [
+      { n: 17, text: 'Не платіть нікому злом за зло, дбайте про добре перед усіма людьми!' },
+      { n: 18, text: 'Коли можливо, якщо це залежить від вас, живіть у мирі зо всіма людьми!' },
+    ],
+    verifiedAgainst: [
+      { source: 'wordproject.org — українська Біблія', date: '2026-10-04' },
+      { source: 'bible.com, переклад UBIO (Огієнко)', date: '2026-10-04' },
+    ],
+    verifiedNote: 'Обидва джерела дають обидва вірші слово в слово однаково.',
+  },
+  en: {
+    status: 'verified',
+    translation: 'BSB',
+    verses: [
+      { n: 17, text: 'Do not repay anyone evil for evil. Carefully consider what is right in the eyes of everybody.' },
+      { n: 18, text: 'If it is possible on your part, live at peace with everyone.' },
+    ],
+    verifiedAgainst: [{ source: 'biblehub.com/bsb — Romans 12', date: '2026-10-04' }],
+    verifiedNote: 'Звірено дослівно.',
+  },
+  context: {
+    author: 'Редакторський коментар (людина)',
+    body: 'Найчесніше в цьому уривку — застереження всередині самої вимоги: «коли можливо, якщо це залежить від вас». Павло не обіцяє, що мир вийде завжди. Друга людина теж має волю, і на неї ти не впливаєш. Від тебе залежить тільки твоя половина.',
+    caution: 'Це не заклик терпіти насильство заради миру. «Якщо це залежить від вас» прямо визнає, що бувають стосунки, де мир неможливий, і провини твоєї в цьому немає.',
+  },
+};
+
+PASSAGES['col3.13'] = {
+  id: 'col3.13',
+  refUk: 'До колосян 3:13',
+  refEn: 'Colossians 3:13',
+  uk: {
+    status: 'verified',
+    translation: 'OHIENKO',
+    verses: [
+      { n: 13, text: 'Терпіть один одного, і прощайте собі, коли б мав хто на кого оскарження. Як і Христос вам простив, робіть так і ви!' },
+    ],
+    verifiedAgainst: [
+      { source: 'wordproject.org — українська Біблія', date: '2026-10-04' },
+      { source: 'bible.com, переклад UBIO (Огієнко)', date: '2026-10-04' },
+    ],
+    verifiedNote: 'Обидва джерела дають вірш слово в слово однаково, включно з незвичним «прощайте собі» — це форма Огієнка, не одруківка.',
+  },
+  en: {
+    status: 'verified',
+    translation: 'BSB',
+    verses: [
+      { n: 13, text: 'Bear with one another and forgive any complaint you may have against someone else. Forgive as the Lord forgave you.' },
+    ],
+    verifiedAgainst: [{ source: 'biblehub.com/bsb — Colossians 3', date: '2026-10-04' }],
+    verifiedNote: 'Звірено дослівно.',
+  },
+  context: {
+    author: 'Редакторський коментар (людина)',
+    body: '«Оскарження» — слово з суду: формальна претензія, яку можна висунути. Павло визнає, що претензія може бути цілком обґрунтованою. Питання не в тому, чи маєш ти право на неї, а в тому, чи хочеш її тримати.',
+    caution: 'Прощення тут не означає відновлення стосунків. Можна простити й не повертатися. Це різні рішення, і текст вимагає тільки першого.',
+  },
+};
+
+PASSAGES['psa102.10-12'] = {
+  id: 'psa102.10-12',
+  refUk: 'Псалом 102 (103):10–12',
+  refEn: 'Psalm 103:10–12',
+  uk: {
+    status: 'verified',
+    translation: 'OHIENKO',
+    verses: [
+      { n: 10, text: 'Не за нашими прогріхами Він поводиться з нами, і відплачує нам не за провинами нашими.' },
+      { n: 11, text: 'Бо як високо небо стоїть над землею, велика така Його милість до тих, хто боїться Його,' },
+      { n: 12, text: 'як далекий від заходу схід, так Він віддалив від нас наші провини!' },
+    ],
+    verifiedAgainst: [
+      { source: 'wordproject.org — українська Біблія (псалом 103)', date: '2026-10-04' },
+      { source: 'bible.com, переклад UBIO (Огієнко) — заголовок «ПСАЛОМ 102 (103)»', date: '2026-10-04' },
+    ],
+    verifiedNote: 'Нумерація розходиться, як і в усіх восьми псалмах, які ми використовуємо: bible.com друкує 102 (103), wordproject — 103. У посиланні показані обидві. Текст віршів в обох джерелах ідентичний. Вірш 3 цього ж псалма («всі недуги твої вздоровляє») свідомо не береться ніде в застосунку — причина в CLAUDE.md.',
+  },
+  en: {
+    status: 'verified',
+    translation: 'BSB',
+    verses: [
+      { n: 10, text: 'He has not dealt with us according to our sins or repaid us according to our iniquities.' },
+      { n: 11, text: 'For as high as the heavens are above the earth, so great is His loving devotion for those who fear Him.' },
+      { n: 12, text: 'As far as the east is from the west, so far has He removed our transgressions from us.' },
+    ],
+    verifiedAgainst: [{ source: 'biblehub.com/bsb — Psalm 103', date: '2026-10-04' }],
+    verifiedNote: 'Звірено дослівно.',
+  },
+  context: {
+    author: 'Редакторський коментар (людина)',
+    body: 'Образ навмисно вибрано незамкнений. Північ і південь мають полюси — між ними є скінченна відстань. Схід і захід не мають: іди на захід скільки хочеш, ти ніколи не досягнеш сходу. Псалмоспівець бере єдиний напрямок, у якому відстань не вимірюється.',
+    caution: 'Це сказано про те, як Бог поводиться з людиною, а не про те, як легко це дається людині щодо іншої людини. Прощення іншому не стає швидшим від того, що тут написано.',
+  },
+};

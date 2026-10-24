@@ -328,3 +328,96 @@ test('вичерпаний ліміт OpenAI має власний код, а н
     assert.equal((await res2.json()).error, 'quota');
   } finally { globalThis.fetch = realFetch; }
 });
+
+// ── Межа на кількість запитів ───────────────────────────────────────
+
+test('межа рахується по пристрою, а не по IP, коли пристрій відомий', async () => {
+  const { callerOf } = await import('../worker/ratelimit.js');
+  const req = (h) => ({ headers: { get: (k) => h[k.toLowerCase()] ?? null } });
+  assert.equal(callerOf(req({ 'x-sia-device': 'abc123xyz' })), 'd:abc123xyz');
+  // Без пристрою падаємо на IP — гірше, але не поламано.
+  assert.equal(callerOf(req({ 'cf-connecting-ip': '1.2.3.4' })), 'i:1.2.3.4');
+  // Підроблений ідентифікатор дивної форми не стає ключем.
+  assert.equal(callerOf(req({ 'x-sia-device': 'a b', 'cf-connecting-ip': '5.6.7.8' })), 'i:5.6.7.8');
+});
+
+test('межа пропускає звичайне користування і зупиняє цикл', async () => {
+  const { checkAndCount } = await import('../worker/ratelimit.js');
+  const rows = [];
+  const db = fakeUsageDb(rows);
+
+  // День із кількома перезаписами — десяток запитів. Має пройти весь.
+  for (let i = 0; i < 12; i++) {
+    const r = await checkAndCount(db, 'd:person', Date.now(), { perHour: 60, perDay: 200 });
+    assert.equal(r.ok, true, 'справжня людина не має впертися в межу: запит ' + (i + 1));
+  }
+});
+
+test('межа зупиняє, коли запитів забагато', async () => {
+  const { checkAndCount } = await import('../worker/ratelimit.js');
+  const rows = [];
+  const db = fakeUsageDb(rows);
+  const limits = { perHour: 5, perDay: 200 };
+  for (let i = 0; i < 5; i++) {
+    assert.equal((await checkAndCount(db, 'd:bot', Date.now(), limits)).ok, true);
+  }
+  const blocked = await checkAndCount(db, 'd:bot', Date.now(), limits);
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.scope, 'hour');
+});
+
+test('межі різних пристроїв не змішуються', async () => {
+  const { checkAndCount } = await import('../worker/ratelimit.js');
+  const rows = [];
+  const db = fakeUsageDb(rows);
+  const limits = { perHour: 2, perDay: 200 };
+  await checkAndCount(db, 'd:one', Date.now(), limits);
+  await checkAndCount(db, 'd:one', Date.now(), limits);
+  assert.equal((await checkAndCount(db, 'd:one', Date.now(), limits)).ok, false);
+  // Інша людина не має постраждати від сусіда.
+  assert.equal((await checkAndCount(db, 'd:two', Date.now(), limits)).ok, true);
+});
+
+test('поломка сховища НЕ блокує людину', async () => {
+  const { checkAndCount } = await import('../worker/ratelimit.js');
+  // Запобіжник, який при власній аварії валить продукт, шкідливіший за
+  // загрозу, від якої він боронить.
+  const brokenDb = { prepare() { throw new Error('D1 down'); } };
+  const r = await checkAndCount(brokenDb, 'd:person');
+  assert.equal(r.ok, true);
+});
+
+test('аварійний вимикач знімає межі без деплою', async () => {
+  const { limitsEnabled } = await import('../worker/ratelimit.js');
+  assert.equal(limitsEnabled({}), true);
+  assert.equal(limitsEnabled({ LIMITS_OFF: '1' }), false);
+  assert.equal(limitsEnabled({ LIMITS_OFF: '0' }), true);
+});
+
+/** Найпростіша підробка D1: тримає рядки в масиві. */
+function fakeUsageDb(rows) {
+  return {
+    exec: async () => {},
+    prepare(sql) {
+      let args = [];
+      return {
+        bind(...a) { args = a; return this; },
+        async first() {
+          const [hourAgo, dayAgo, who, since] = args;
+          const mine = rows.filter(r => r.who === who && r.at > since);
+          return {
+            h: mine.filter(r => r.at > hourAgo).length,
+            d: mine.filter(r => r.at > dayAgo).length,
+          };
+        },
+        async run() {
+          if (/INSERT/.test(sql)) rows.push({ who: args[0], at: args[1] });
+          if (/DELETE/.test(sql)) {
+            for (let i = rows.length - 1; i >= 0; i--) if (rows[i].at < args[0]) rows.splice(i, 1);
+          }
+          return { success: true };
+        },
+      };
+    },
+  };
+}

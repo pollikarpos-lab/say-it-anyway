@@ -94,6 +94,7 @@ export async function statsPage(env) {
     bad_model: 'невідома назва моделі',
     analyze_failed: 'модель відповіла не так, як очікували',
     blocked: 'відповідь не пройшла фільтр безпеки',
+    rate_limited: 'ЗАБАГАТО ЗАПИТІВ З ОДНОГО ПРИСТРОЮ — спрацювала наша межа',
     quota: 'ВИЧЕРПАНО ЛІМІТ OPENAI — потрібні гроші на рахунку',
     stt_failed: 'сервер розпізнавання відповів помилкою',
     stt_empty: 'у записі не почуто мовлення',
@@ -117,6 +118,7 @@ export async function statsPage(env) {
     'compare-7': 'Хто я, коли всі попереду (порівняння)',
     'joy-7': 'Помітити, що вже є (вдячність)',
     'work-7': 'Те, що я роблю (справа)',
+    'forgive-7': 'Те, що я досі ношу (прощення)',
   };
   const routesHtml = (byRoute.results || []).map(r => {
     const where = r.source === 'route_switch' ? 'після фіналу' : 'на старті';

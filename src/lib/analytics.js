@@ -70,7 +70,7 @@ const DEVICE_KEY = 'sia.device';
 let flushTimer = 0;
 
 /** Анонімний ідентифікатор пристрою. Випадковий, не пов'язаний з людиною. */
-function deviceId() {
+export function deviceId() {
   try {
     let id = localStorage.getItem(DEVICE_KEY);
     if (!id) {

@@ -5,6 +5,7 @@
  * Запуск:  node scripts/serve.mjs 5173 ./dist &   node scripts/e2e.mjs
  */
 import { launch } from './cdp.mjs';
+import { ROUTES } from '../src/content/routes.js';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const URL_BASE = process.env.SIA_URL || 'http://localhost:5173/index.html';
@@ -168,8 +169,12 @@ try {
   check('усі чотири замкнені теми названі',
     ['Далеко від дому', 'Хто я, коли всі попереду',
      'Помітити, що вже є', 'Те, що я роблю'].every(t => has(homeTxt, t)));
-  check('анонсів рівно чотири — активна тема себе не анонсує',
-    await b.eval(`document.querySelectorAll('.peek').length === 4`));
+  // Число береться з самого контенту, а не вписується рукою: тем
+  // більшає, і тест із магічною четвіркою падав би на кожній новій темі,
+  // не знайшовши жодної справжньої помилки.
+  const expectedPeeks = ROUTES.length - 1;
+  check(`анонсів рівно ${expectedPeeks} — активна тема себе не анонсує`,
+    await b.eval(`document.querySelectorAll('.peek').length === ${expectedPeeks}`));
 
   // Замкнене мусить бути замкненим. Картка анонсу — не кнопка: дотик
   // розкриває опис і не сміє перемкнути тему.

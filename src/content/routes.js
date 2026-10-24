@@ -106,7 +106,32 @@ export const ROUTE_WORK = {
   ],
 };
 
-export const ROUTES = [ROUTE_FEAR, ROUTE_ALONE, ROUTE_COMPARE, ROUTE_JOY, ROUTE_WORK];
+
+export const ROUTE_FORGIVE = {
+  id: 'forgive-7',
+  title: 'Те, що я досі ношу',
+  titleEn: 'Still Carrying It',
+  blurb: 'Про прощення — і про те, що лишається всередині, коли ніхто не вибачився.',
+  promise: 'За 7 днів ти назвеш англійською те, що носив мовчки, — і скажеш це вголос, навіть якщо тільки собі.',
+  days: [
+    { day: 1, title: 'Воно ще зі мною',        subtitle: 'Визнати, що лишилося',      ref: 'До ефесян 4:31–32',      mode: 'shadowing', status: 'ready',
+      blurb: 'Три короткі фрази за диктором. Жодна з них ще не про прощення.' },
+    { day: 2, title: 'Що саме сталося',        subtitle: 'Назвати конкретно',         ref: 'Від Марка 11:25',        mode: 'template',  status: 'ready',
+      blurb: 'Власне речення з рамки: мені стало боляче, коли… і я досі…' },
+    { day: 3, title: 'Кого саме',              subtitle: 'Перше власне запитання',    ref: 'Від Матвія 18:21–22',    mode: 'open',      status: 'ready',
+      blurb: 'Перша відкрита відповідь своїми словами. Звідси рахується прогрес.' },
+    { day: 4, title: 'День, коли це сталося',  subtitle: 'Одна сцена з минулого',     ref: 'Буття 50:19–20',         mode: 'open',      status: 'ready',
+      blurb: 'Одна конкретна сцена з минулого. Минулий час.' },
+    { day: 5, title: 'Моя половина',           subtitle: 'Що залежить від тебе',      ref: 'До римлян 12:17–18',     mode: 'open',      status: 'ready',
+      blurb: 'Те, що можна зробити без чужої згоди — і зробити цього тижня.' },
+    { day: 6, title: 'Сказати це вголос',      subtitle: 'Звернутися до неї',         ref: 'До колосян 3:13',        mode: 'open',      status: 'ready',
+      blurb: 'Сказати те, що сказав би їй. Надсилати нічого не треба.' },
+    { day: 7, title: 'Що я тепер із цим роблю', subtitle: 'День результату',          ref: 'Псалом 102 (103):10–12', mode: 'monologue', status: 'ready',
+      blurb: 'Півтори хвилини монологу і порівняння з днем 3.' },
+  ],
+};
+
+export const ROUTES = [ROUTE_FEAR, ROUTE_ALONE, ROUTE_COMPARE, ROUTE_JOY, ROUTE_WORK, ROUTE_FORGIVE];
 export const DEFAULT_ROUTE_ID = ROUTE_FEAR.id;
 
 export function getRoute(id) {
