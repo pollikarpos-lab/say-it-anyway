@@ -6,6 +6,7 @@
  */
 import { launch } from './cdp.mjs';
 import { ROUTES } from '../src/content/routes.js';
+import { getLesson } from '../src/content/lessons.js';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const URL_BASE = process.env.SIA_URL || 'http://localhost:5173/index.html';
@@ -378,6 +379,28 @@ try {
   await b.eval(clickText('Згоден, далі')); await wait(350);
 
   check('д3: екран запису', await b.eval(`!!document.querySelector('.mic')`));
+
+  // НАЙДОРОЖЧА ЗНАХІДКА ТЕСТУ НА ЛЮДЯХ (24.10.2026): тестувальниця пройшла
+  // тиждень і аж у кінці зрозуміла, що конструкції треба було спробувати
+  // вжити. Доти вона будувала речення з того, що вже вміла — тож галочки
+  // міряли її наявний запас, а не поступ. Список мусить бути перед очима
+  // саме тут, у момент запису, а не трьома екранами раніше.
+  const d3rec = await b.eval(text());
+  check('д3: конструкції видно в момент запису',
+    getLesson(3, 'fear-7').targets.every(t => d3rec.includes(t.en)));
+  check('д3: сказано, що їх варто спробувати', has(d3rec, 'Спробуй вжити хоч одну'));
+  check('д3: і сказано, що це не обовʼязок',
+    has(d3rec, 'Не обов') && has(d3rec, 'Своїми словами'));
+
+  // Картка з конструкціями не сміє виштовхнути мікрофон за межу першого
+  // екрана. Шукати кнопку запису доводиться КОЖНОМУ, а конструкції
+  // пропустив один — ціна помилки тут вища за ту, яку картка лікує.
+  // 667px — висота iPhone SE, найменшого реального екрана.
+  const micBottom = await b.eval(
+    `(() => { const m = document.querySelector('.mic');` +
+    ` const r = m.getBoundingClientRect(); return Math.round(r.bottom + window.scrollY); })()`);
+  check('д3: мікрофон лишається на першому екрані (667px)',
+    micBottom <= 667, `низ кнопки на ${micBottom}px`);
   await b.shot(SHOTS + '30-day3-record.png', { full: true });
   await recordInto('.mic', 2400);
   check('д3: прослуховування свого запису', has(await b.eval(text()), 'Послухай себе'));

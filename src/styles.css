@@ -570,6 +570,27 @@ em, .serif-em {
 :root[data-theme="dark"] .player__btn { color: #14200F; }
 .player__btn:active { transform: scale(.93); }
 .player__btn:disabled { opacity: .5; }
+
+/* Вибір швидкості диктора. Стоїть у плеєрі, а не в налаштуваннях: людина
+   розуміє, що читають задоско, рівно в ту секунду, коли слухає. */
+.rates { display: flex; gap: 6px; margin-top: 7px; flex-wrap: wrap; }
+.rate {
+  padding: 4px 10px;
+  background: var(--surface-2); color: var(--muted);
+  border: 1px solid var(--line); border-radius: 999px;
+  font-size: .72rem; letter-spacing: .02em;
+  transition: border-color .15s, background .15s, color .15s, transform .12s;
+}
+.rate.is-on { background: var(--sage-soft); color: var(--accent); border-color: var(--sage); }
+.rate:active { transform: scale(.97); }
+.player--on-dark .rate {
+  background: rgba(255,255,255,.08); color: var(--natural-dim);
+  border-color: rgba(255,255,255,.18);
+}
+.player--on-dark .rate.is-on {
+  background: rgba(255,255,255,.2); color: var(--natural-ink);
+  border-color: rgba(255,255,255,.35);
+}
 .player--on-dark .player__btn { background: var(--natural-ink); color: var(--natural-bg); }
 
 .player__meta { flex: 1; min-width: 0; font-size: .88rem; }

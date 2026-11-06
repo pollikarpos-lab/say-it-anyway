@@ -120,6 +120,28 @@ export function ttsPlayer(tts, text, { title, sub, dark = false, compact = false
   const row = h('.player' + (dark ? '.player--on-dark' : ''));
   const meta = h('.tiny', { style: { marginTop: '1px' } });
 
+  // Вибір швидкості стоїть ПОРУЧ із кнопкою, а не в налаштуваннях: людина
+  // розуміє, що читають задоско, саме в ту секунду, коли слухає.
+  const RATES = [[0.6, 'дуже повільно'], [0.8, 'повільно'], [1, 'звичайно']];
+  const canRate = avail && typeof tts.setRate === 'function';
+  const rateRow = canRate ? h('.rates') : null;
+  const paintRates = () => {
+    if (!canRate) return;
+    const cur = typeof tts.getRate === 'function' ? tts.getRate() : 1;
+    rateRow.replaceChildren(...RATES.map(([r, label]) => {
+      const on = Math.abs(cur - r) < 0.01;
+      return h('button.rate' + (on ? '.is-on' : ''), {
+        type: 'button', 'aria-pressed': on ? 'true' : 'false',
+        'aria-label': 'Швидкість: ' + label,
+        onclick: () => {
+          tts.stop(); state = 'idle';
+          tts.setRate(r);
+          paintRates(); paint();
+        },
+      }, label);
+    }));
+  };
+
   const paint = () => {
     btn.replaceChildren(
       state === 'playing' ? eqGlyph()
@@ -146,8 +168,10 @@ export function ttsPlayer(tts, text, { title, sub, dark = false, compact = false
   btn.disabled = !avail;
   addKids(row, btn, h('.player__meta',
     h('b', title || 'Слухати англійською'), meta,
+    rateRow,
     compact ? null : h('.player__bar', bar)));
   paint();
+  paintRates();
   return row;
 }
 

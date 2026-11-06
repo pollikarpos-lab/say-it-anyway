@@ -944,8 +944,15 @@ export function createMockLlm({ thinkMs = 700, jitterMs = 600 } = {}) {
    Це НЕ мок: звук реальний. Але голос і якість залежать від
    пристрою, тому в UI підписано «голос браузера».
    ============================================================ */
-export function createBrowserTts() {
+// Було 0.92 — і перша ж тестувальниця (24.10.2026) сказала: «я поки
+// роздивлюся кілька слів, а вона вже закінчила абзац». Для A1 швидкість
+// диктора — не косметика, а чи встигне людина почути слово взагалі.
+// Тому за замовчуванням повільніше, а сам вибір віддано людині.
+export const DEFAULT_TTS_RATE = 0.8;
+
+export function createBrowserTts({ rate = DEFAULT_TTS_RATE } = {}) {
   let current = null;
+  let userRate = rate;
   const ok = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
   function pickVoice() {
@@ -957,12 +964,19 @@ export function createBrowserTts() {
     } catch { return null; }
   }
 
-  return {
+  const api = {
     id: 'browser-tts',
     label: 'Озвучення голосом браузера',
     available: () => ok,
+    getRate() { return userRate; },
+    setRate(r) {
+      const v = Math.min(1.2, Math.max(0.5, Number(r) || DEFAULT_TTS_RATE));
+      userRate = v;
+      // Де зберігати вибір — справа app.js. Провайдер про сховище не знає.
+      if (typeof api.onRateChange === 'function') api.onRateChange(v);
+    },
     stop() { if (ok) { try { window.speechSynthesis.cancel(); } catch {} } current = null; },
-    speak(text, { rate = 0.92, onend } = {}) {
+    speak(text, { rate = userRate, onend } = {}) {
       if (!ok) { onend && onend(); return false; }
       try {
         window.speechSynthesis.cancel();
@@ -977,6 +991,7 @@ export function createBrowserTts() {
       } catch { onend && onend(); return false; }
     },
   };
+  return api;
 }
 
 function delay(ms) { return ms > 0 ? new Promise(r => setTimeout(r, ms)) : Promise.resolve(); }

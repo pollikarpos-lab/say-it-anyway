@@ -20,6 +20,7 @@ export const DEFAULT_STATE = {
   completedDays: [],
   savedPhrases: [],   // [{id, text, day, at}]
   lessons: {},        // { '3': { completed, retakes, speechMs, usedTargets:[], transcriptSaved:bool } }
+  speechRate: 0.8,    // швидкість диктора; вибір людини, живе між уроками
   consent: { voice: false, at: null },
   privacy: { keepAudio: false },  // за замовчуванням аудіо НЕ зберігається
   recordings: {},     // { '3': {id, createdAt, durationMs} }  — метадані; саме аудіо тільки в пам'яті

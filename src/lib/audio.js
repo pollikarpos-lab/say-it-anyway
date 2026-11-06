@@ -70,9 +70,34 @@ function pickMime() {
 /**
  * Створює рекордер. onLevel(0..1) — для хвилі, onTick(ms) — для таймера.
  */
+// Нижче цього найгучнішого кадру запис майже напевно беззвучний. Поріг
+// свідомо низький: пропустити тихий, але справжній голос — дешевше, ніж
+// замкнути людину на екрані запису через власну підозру.
+export const QUIET_PEAK = 0.045;
+
+/**
+ * Чи вважати запис беззвучним — і НЕ витрачати на нього запит в OpenAI.
+ *
+ * У статистиці stt_empty траплявся чотири рази: кожен — витрачений запит
+ * і холодне «у записі не почуто мовлення» вже ПІСЛЯ очікування. Рівень ми
+ * і так міряємо для хвилі, тож тут це видно одразу й безкоштовно.
+ *
+ * Два правила важливіші за саму перевірку:
+ *  1. measured false — міряти було нічим (немає AudioContext), і тоді
+ *     тишу ЗАБОРОНЕНО припускати.
+ *  2. Попереджаємо один раз. Другу спробу пускаємо навіть тихою: тихий
+ *     голос — не підстава не пустити людину далі.
+ */
+export function isTooQuiet(out, alreadyWarned = false, threshold = QUIET_PEAK) {
+  if (alreadyWarned) return false;
+  if (!out || !out.measured) return false;
+  return Number(out.peak) < threshold;
+}
+
 export function createRecorder({ onLevel, onTick, onAutoStop, maxMs = MAX_RECORDING_MS } = {}) {
   let stream = null, rec = null, chunks = [], startedAt = 0, raf = 0, timer = 0;
   let ctx = null, analyser = null, data = null, stopped = false;
+  let peak = 0, measured = false;
 
   async function start() {
     if (!micSupported()) { const e = new Error('unsupported'); e.name = 'NotSupportedError'; throw e; }
@@ -81,7 +106,7 @@ export function createRecorder({ onLevel, onTick, onAutoStop, maxMs = MAX_RECORD
     });
     const mime = pickMime();
     rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-    chunks = []; stopped = false;
+    chunks = []; stopped = false; peak = 0; measured = false;
     rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
     // Свідомо БЕЗ timeslice. Шматки нам не потрібні — блоб збирається один
     // раз на stop(). А Safari пише mp4 фрагментами, і нарізка timeslice там
@@ -110,7 +135,10 @@ export function createRecorder({ onLevel, onTick, onAutoStop, maxMs = MAX_RECORD
           analyser.getByteTimeDomainData(data);
           let sum = 0;
           for (let i = 0; i < data.length; i++) { const v = (data[i] - 128) / 128; sum += v * v; }
-          onLevel && onLevel(Math.min(1, Math.sqrt(sum / data.length) * 3.2));
+          const lv = Math.min(1, Math.sqrt(sum / data.length) * 3.2);
+          if (lv > peak) peak = lv;
+          measured = true;
+          onLevel && onLevel(lv);
           raf = requestAnimationFrame(loop);
         };
         loop();
@@ -131,7 +159,13 @@ export function createRecorder({ onLevel, onTick, onAutoStop, maxMs = MAX_RECORD
         cleanup();
         const type = rec.mimeType || 'audio/webm';
         const blob = new Blob(chunks, { type });
-        resolve({ blob, durationMs: Math.min(Date.now() - startedAt, maxMs), mime: type });
+        resolve({
+          blob, durationMs: Math.min(Date.now() - startedAt, maxMs), mime: type,
+          // peak — найгучніший кадр за весь запис. measured каже, чи ми взагалі
+          // мали чим його зміряти: без AudioContext рівня немає, і тоді тишу
+          // ЗАБОРОНЕНО припускати — інакше запобіжник замкне живу людину.
+          peak, measured,
+        });
       };
       if (rec.state === 'inactive') finish();
       else { rec.onstop = finish; try { rec.stop(); } catch { finish(); } }

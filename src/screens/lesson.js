@@ -6,7 +6,7 @@ import {
 } from '../app/ui.js';
 import { getPassage, TRANSLATIONS } from '../content/scripture.js';
 import { KIND_LABEL } from '../providers/types.js';
-import { createRecorder, classifyMicError, MIC_ERRORS, micSupported, fmtTime, MAX_RECORDING_MS } from '../lib/audio.js';
+import { createRecorder, classifyMicError, MIC_ERRORS, micSupported, fmtTime, MAX_RECORDING_MS, isTooQuiet } from '../lib/audio.js';
 import { detectCrisis, filterAiOutput } from '../lib/safety.js';
 import { track } from '../lib/analytics.js';
 
@@ -105,8 +105,14 @@ export function LessonScreen(ctx) {
       return page([
         h('p.eyebrow', { style: { marginTop: '18px' } }, 'Три живі конструкції'),
         h('h2', 'Так кажуть ', h('em', 'у розмові.')),
-        h('p.muted', { style: { marginBottom: '20px' } },
+        h('p.muted', { style: { marginBottom: '14px' } },
           'Біблійна англійська і жива англійська — різні речі, тому конструкції беремо з сучасної мови.'),
+        // Сказати прямо, у чому гра. Без цього рядка людина проходить
+        // тиждень, не дізнавшись, що від неї чогось чекали.
+        h('.card', { style: { marginBottom: '18px', borderColor: 'var(--sage)' } },
+          h('p.tiny', { style: { marginBottom: 0 } },
+            h('b', 'Коли будеш говорити — спробуй вжити хоч одну з них.'),
+            ' Не обов’язково всі три. Саме їх ми потім відмітимо у твоїй відповіді — і вони ж будуть перед очима на екрані запису.')),
         ...L.targets.map(t => h('.phrase',
           h('.phrase__row',
             h('.phrase__en', t.en),
@@ -431,6 +437,7 @@ function recordStep(ctx, frame) {
   if (ls.textMode) return textInputStep(ctx, frame);
 
   let recorder = null, recording = false;
+  let quietTries = 0;
   const bars = Array.from({ length: 21 }, () => h('i'));
   const timerEl = h('.timer', '0:00', h('small', ' / 1:00'));
   const limitFill = h('i');
@@ -464,6 +471,13 @@ function recordStep(ctx, frame) {
     setLevel(0);
     if (!out || !out.blob || out.blob.size < 512) {
       hint.textContent = 'Запис вийшов порожній. Спробуй ще раз — говори ближче до мікрофона.';
+      return;
+    }
+    // Саме правило — і причини до нього — живуть у lib/audio.js.
+    if (isTooQuiet(out, quietTries > 0)) {
+      quietTries++;
+      track('recording_too_quiet', { day: ls.day });
+      hint.textContent = 'Схоже, мікрофон майже нічого не почув. Спробуй ще раз — ближче до рота, і говори вголос.';
       return;
     }
     ctx.setRecording(out.blob, out.durationMs);
@@ -503,9 +517,30 @@ function recordStep(ctx, frame) {
       ? h('.thought.thought--improved', { style: { marginBottom: '16px' } },
           h('small', 'Твоє речення'), h('p.thought__text', sentence))
       : h('h2', { style: { fontSize: '1.42rem' } }, L.lifeQuestion),
-    h('p.muted', { style: { marginBottom: '20px' } }, (L.voicePrompt && (L.voicePrompt[ctx.mode] || L.voicePrompt.open)) || ''),
+    h('p.muted', { style: { marginBottom: '10px' } }, (L.voicePrompt && (L.voicePrompt[ctx.mode] || L.voicePrompt.open)) || ''),
 
-    h('.card.card--lift', { style: { padding: '24px 18px' } },
+    // КОНСТРУКЦІЇ СТОЯТЬ ТУТ, А НЕ ТРЬОМА ЕКРАНАМИ РАНІШЕ.
+    // Тестувальниця (24.10.2026) пройшла тиждень і аж у кінці зрозуміла,
+    // що конструкції треба було спробувати вжити — доти будувала речення
+    // з того, що вже вміла. Отже галочки міряли не поступ, а наявний
+    // запас, а головна обіцянка продукту до неї просто не дійшла.
+    //
+    // Це ЗАПРОШЕННЯ, не вимога: дні 3–7 існують саме для своїх слів, і
+    // перетворювати їх на підстановку в шаблон не можна.
+    // Картка свідомо ЩІЛЬНА. Виштовхнути мікрофон за межу екрана було б
+    // гіршою поломкою, ніж та, яку ця картка лікує: шукати кнопку запису
+    // доводиться кожному, а конструкції пропустив один. Тримаємо кнопку на
+    // першому екрані навіть на 667px заввишки — це перевіряє наскрізний тест.
+    (L.targets && L.targets.length) ? h('.card', { style: { marginBottom: '10px', padding: '12px 16px' } },
+      h('p.eyebrow', { style: { marginBottom: '7px' } }, 'Спробуй вжити хоч одну'),
+      ...L.targets.map(t => h('p.tiny', { style: { marginBottom: '4px', lineHeight: 1.45 } },
+        h('b', { style: { fontFamily: 'var(--font-serif)', fontWeight: 500 } }, t.en),
+        h('span', { style: { opacity: .7 } }, ' — ' + t.uk))),
+      h('p.caption', { style: { marginTop: '8px', marginBottom: 0 } },
+        'Не обов’язково. Своїми словами — головне.'),
+    ) : null,
+
+    h('.card.card--lift', { style: { padding: '18px 18px 22px' } },
       h('.recorder', h('.wave', ...bars), micBtn, timerEl, h('.limitbar', limitFill)),
       hint,
     ),

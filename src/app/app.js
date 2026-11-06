@@ -57,6 +57,16 @@ function syncRouteBucket() {
 
 function persist() { syncRouteBucket(); store.save(state); }
 
+// Швидкість диктора мусить жити між уроками: людина обрала раз і більше
+// про це не думає. Значення тримає провайдер, збереження — app.js.
+if (typeof providers.tts.setRate === 'function') {
+  if (Number.isFinite(state.speechRate)) providers.tts.setRate(state.speechRate);
+  providers.tts.onRateChange = (r) => {
+    state.speechRate = r; persist();
+    track('speech_rate_changed', { rate: r });
+  };
+}
+
 /** Перемикає активний маршрут, не втрачаючи прогресу жодного з них. */
 function switchRoute(id) {
   if (id === state.activeRoute) return;

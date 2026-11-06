@@ -19,6 +19,7 @@ export const EVENTS = [
   'feedback_shown','improved_audio_played','retry_started','phrase_saved','lesson_completed',
   'app_install_prompt_shown','app_installed','recording_deleted','user_data_deleted',
   'crisis_screen_shown','text_fallback_used','analysis_failed','route_chosen','route_peeked',
+  'recording_too_quiet','speech_rate_changed',
 ];
 
 const KEY = 'sia.events';
@@ -27,7 +28,7 @@ const MAX = 300;
 // Поля, які дозволено класти в props. Усе інше відкидається — це технічний
 // запобіжник проти випадкового витоку тексту відповіді в аналітику.
 export const ALLOWED_PROPS = new Set([
-  'day','mode','ms','durationMs','count','reason','provider','source','ok','step','kind',
+  'day','mode','ms','durationMs','count','reason','provider','source','ok','step','kind','rate',
   // Id маршруту — короткий фіксований рядок («fear-7»), не вільний текст.
   // Потрібен, щоб бачити, з якої теми люди починають: саме заради цього
   // з'явився вибір теми на старті.
