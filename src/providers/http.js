@@ -3,7 +3,8 @@
 // Контракт проксі описано в docs/PROVIDERS.md. У цій версії ці провайдери
 // НЕ ПЕРЕВІРЕНІ на реальному сервері — вони є як точка розширення.
 
-import { dropEmptyCorrections } from '../lib/equivalents.js';
+import { dropEmptyCorrections, revertSwap } from '../lib/equivalents.js';
+import { guardAnalysis } from '../lib/meaning.js';
 import { deviceId } from '../lib/analytics.js';
 
 // Розпізнавання довше за розбір: спершу вивантажується аудіо, і на
@@ -114,18 +115,29 @@ export function createHttpLlm(baseUrl) {
       // Друга перевірка порожніх і рівноцінних правок. Перша стоїть у
       // Worker; ця потрібна, бо версії клієнта й сервера розходяться в
       // часі — старий Worker міг відповісти без фільтра.
-      const { corrections, improved, dropped } = dropEmptyCorrections(
+      const empty = dropEmptyCorrections(
         (json.corrections || []).slice(0, 3),
         String(json.improved || ''),
       );
+      // Захист сенсу теж застосовується двічі, і з тієї самої причини:
+      // старий Worker міг відповісти без нього. Правка, що міняє зміст,
+      // не має пройти навіть тоді.
+      const guarded = guardAnalysis({
+        transcript,
+        improved: empty.improved,
+        corrections: empty.corrections,
+        revert: revertSwap,
+      });
+      const dropped = empty.dropped + guarded.dropped;
       const claimedTotal = json.totalFound ?? (json.corrections || []).length;
       return {
-        corrections,
-        improved,
+        corrections: guarded.corrections,
+        improved: guarded.improved,
         usedTargets: json.usedTargets || [],
-        totalFound: Math.max(claimedTotal - dropped, corrections.length),
+        totalFound: Math.max(claimedTotal - dropped, guarded.corrections.length),
         isDemo: false,
         provider: 'http-llm',
+        meaningFallback: guarded.fellBack || !!json.meaningFallback,
       };
     },
   };

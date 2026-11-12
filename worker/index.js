@@ -175,10 +175,21 @@ async function handleAnalyze(request, env) {
 
   // Перевірка на ВИХОДІ, а не прохання в промпті. Те, що не пройшло, не
   // показується взагалі — ні користувачеві, ні в обхід.
-  const safe = filterAiOutput(parsed.improved);
-  if (!safe.ok) {
-    console.error('llm_blocked', safe.violations.map(v => v.why).join('; '));
-    return fail('blocked', 'Відповідь помічника не пройшла перевірку безпеки.', 422);
+  //
+  // Перевіряється САМЕ СКАЗАНЕ МОДЕЛЛЮ, включно з поясненнями правок.
+  // Раніше дивилися тільки на підсумковий improved, і це давало дві
+  // дірки: захист сенсу міг підмінити текст до перевірки, а проповідь у
+  // полі «чому» не читав ніхто взагалі.
+  const toCheck = [parsed.modelImproved, parsed.improved]
+    .concat(parsed.modelWhy || [])
+    .concat((parsed.corrections || []).map(c => c.why));
+  for (const piece of toCheck) {
+    if (!piece) continue;
+    const safe = filterAiOutput(piece);
+    if (!safe.ok) {
+      console.error('llm_blocked', safe.violations.map(v => v.why).join('; '));
+      return fail('blocked', 'Відповідь помічника не пройшла перевірку безпеки.', 422);
+    }
   }
 
   return json({
@@ -186,6 +197,7 @@ async function handleAnalyze(request, env) {
     improved: parsed.improved,
     usedTargets: parsed.usedTargets,
     totalFound: parsed.totalFound,
+    meaningFallback: parsed.meaningFallback,
   });
 }
 

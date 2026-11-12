@@ -1,7 +1,8 @@
 // Промпт і розбір відповіді моделі. Винесено окремо від мережевого коду,
 // щоб це можна було перевірити тестами без жодного звернення до OpenAI.
 
-import { dropEmptyCorrections } from '../src/lib/equivalents.js';
+import { dropEmptyCorrections, revertSwap } from '../src/lib/equivalents.js';
+import { guardAnalysis } from '../src/lib/meaning.js';
 
 /**
  * Жорсткі межі завдання. Вони продубльовані у фільтрі на виході
@@ -94,7 +95,29 @@ export function parseAnalysis(raw, { transcript, targets = [] }) {
   // на цьому проєкті вже ігнорувала пряму заборону. Разом із правкою
   // відкочується і її слід у improved — інакше екран показав би змінене
   // речення без названої причини.
-  const { corrections, improved, dropped } = dropEmptyCorrections(claimed, rawImproved);
+  const dropEmpty = dropEmptyCorrections(claimed, rawImproved);
+
+  // ЗАХИСТ СЕНСУ. Аудит 12.11.2026 відтворив на цьому самому коді:
+  // «I do not want this job.» → «I want this job.» з поясненням «так
+  // звучить природніше». Структурна перевірка таке пропускає, бо JSON
+  // валідний, а фільтр рівноцінних форм тут ні до чого.
+  //
+  // Якщо правка міняє зміст — вона не показується; якщо після цього
+  // improved усе одно розходиться з оригіналом, повертається САМ
+  // оригінал. Краще не показати розбору взагалі, ніж показати людині
+  // рівня A1 переконливу неправду про те, що вона сказала.
+  const guarded = guardAnalysis({
+    transcript,
+    improved: dropEmpty.improved,
+    corrections: dropEmpty.corrections,
+    revert: revertSwap,
+  });
+  if (guarded.risks.length) {
+    console.error('meaning_guard', JSON.stringify(guarded.risks.map(r => r.codes).flat()));
+  }
+  const corrections = guarded.corrections;
+  const improved = guarded.improved;
+  const dropped = dropEmpty.dropped + guarded.dropped;
 
   const usedTargets = (Array.isArray(json.usedTargets) ? json.usedTargets : [])
     .map(String)
@@ -105,7 +128,20 @@ export function parseAnalysis(raw, { transcript, targets = [] }) {
   const claimedTotal = Number.isFinite(json.totalFound) ? json.totalFound : claimed.length;
   const totalFound = Math.max(claimedTotal - dropped, corrections.length);
 
-  return { corrections, improved, usedTargets, totalFound, transcript };
+  return {
+    corrections, improved, usedTargets, totalFound, transcript,
+    // Клієнт має знати, що показує оригінал, а не розбір: мовчазна
+    // підміна виглядала б як «помилок немає», а це неправда.
+    meaningFallback: guarded.fellBack,
+    // ТЕ, ЩО СКАЗАЛА САМА МОДЕЛЬ, віддається окремо — і це не зручність,
+    // а виправлення помилки, яку зловив тест. Захист сенсу підміняє
+    // improved на оригінал, тож фільтр безпеки перестав би бачити
+    // проповідь чи діагноз у відповіді моделі: порушення тихо
+    // перетворилося б на «все гаразд». Перевіряти треба сказане
+    // моделлю, а не врятоване нами.
+    modelImproved: rawImproved,
+    modelWhy: claimed.map(c => c.why),
+  };
 }
 
 
