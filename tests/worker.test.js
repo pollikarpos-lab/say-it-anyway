@@ -7,13 +7,72 @@ import { buildMessages, parseAnalysis, extractText, buildRequestBody } from '../
 
 const { default: worker } = await import('../worker/index.js');
 
-const ENV = { OPENAI_API_KEY: 'sk-підставний', ASSETS: { fetch: () => new Response('site') } };
+import { mintPass } from '../worker/access.js';
+
+/**
+ * Підставне сховище під нові квоти. Розуміє рівно те, що треба воркеру:
+ * CREATE TABLE, атомарний UPSERT ... RETURNING, перевірку погашення й
+ * видалення. Усе в пам'яті, жодної справжньої D1.
+ */
+export function fakeQuotaDb({ revoked = [] } = {}) {
+  const counters = new Map();
+  const gone = new Set(revoked);
+  const mk = (sql) => ({
+    bind(...args) {
+      return {
+        async first() {
+          if (/FROM revoked/.test(sql)) return gone.has(args[0]) ? { x: 1 } : null;
+          return null;
+        },
+        async run() {
+          if (/INSERT OR REPLACE INTO revoked/.test(sql)) gone.add(args[0]);
+          if (/DELETE FROM revoked/.test(sql)) gone.delete(args[0]);
+          return { success: true };
+        },
+        __sql: sql, __args: args,
+      };
+    },
+  });
+  return {
+    async exec() {},
+    prepare: mk,
+    async batch(stmts) {
+      return stmts.map((st) => {
+        const [who, bucket] = st.__args;
+        const k = who + '|' + bucket;
+        const n = (counters.get(k) || 0) + 1;
+        counters.set(k, n);
+        return { results: [{ n }] };
+      });
+    },
+    __counters: counters,
+    __gone: gone,
+  };
+}
+
+const SECRET = 'секрет-для-тестів';
+// Чинна перепустка для тестів, які перевіряють НЕ доступ, а поведінку
+// розбору. Особисті квоти в ENV вимкнені (LIMITS_OFF), щоб десятки
+// викликів у наборі не впиралися в хвилинну межу; доступ і глобальна
+// стеля цим вимикачем НЕ знімаються — це перевіряється окремо.
+const PASS = await mintPass(SECRET, 'tester', 30);
+
+const ENV = {
+  OPENAI_API_KEY: 'sk-підставний',
+  ASSETS: { fetch: () => new Response('site') },
+  INVITE_SECRET: SECRET,
+  STATS_KEY: 'ключ-власника',
+  LIMITS_OFF: '1',
+  AI_DAILY_CAP: '1000000',
+  DB: fakeQuotaDb(),
+};
 const post = (path, body, headers = {}) =>
   new Request('https://example.com' + path, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...headers },
+    headers: { 'content-type': 'application/json', 'x-sia-pass': PASS, ...headers },
     body: JSON.stringify(body),
   });
+const get = (path) => new Request('https://example.com' + path, { method: 'GET' });
 
 /** Підставляє відповідь OpenAI на час одного виклику. */
 async function withUpstream(reply, fn) {
@@ -133,7 +192,7 @@ test('назву моделі можна змінити змінною сере�
 test('невідома адреса розпізнавання називається прямо', async () => {
   const fd = new FormData();
   fd.append('audio', new Blob(['x'], { type: 'audio/webm' }), 'a.webm');
-  const req = new Request('https://example.com/api/stt', { method: 'POST', body: fd });
+  const req = new Request('https://example.com/api/stt', { method: 'POST', body: fd, headers: { 'x-sia-pass': PASS } });
   const res = await withUpstream(() => new Response('{}', { status: 404 }), () => worker.fetch(req, ENV));
   assert.equal((await res.json()).error, 'bad_stt');
 });
@@ -141,7 +200,7 @@ test('невідома адреса розпізнавання називаєт�
 test('відмова в дозволі на розпізнавання не плутається зі збоєм', async () => {
   const fd = new FormData();
   fd.append('audio', new Blob(['x'], { type: 'audio/webm' }), 'a.webm');
-  const req = new Request('https://example.com/api/stt', { method: 'POST', body: fd });
+  const req = new Request('https://example.com/api/stt', { method: 'POST', body: fd, headers: { 'x-sia-pass': PASS } });
   const res = await withUpstream(() => new Response('{}', { status: 403 }), () => worker.fetch(req, ENV));
   assert.equal((await res.json()).error, 'stt_forbidden');
 });
@@ -245,7 +304,7 @@ test('статистика закрита ключем', async () => {
 });
 
 test('без сховища подій сервер каже про це прямо', async () => {
-  const res = await worker.fetch(post('/api/events', { device: 'd1', events: [] }), ENV);
+  const res = await worker.fetch(post('/api/events', { device: 'd1', events: [] }), { ...ENV, DB: undefined });
   assert.equal(res.status, 503);
   assert.equal((await res.json()).error, 'no_db');
 });
@@ -312,7 +371,7 @@ test('вичерпаний ліміт OpenAI має власний код, а н
     const fd = new FormData();
     fd.append('audio', new Blob([new Uint8Array(64)], { type: 'audio/webm' }), 'a.webm');
     const res = await worker.fetch(
-      new Request('https://example.com/api/stt', { method: 'POST', body: fd }),
+      new Request('https://example.com/api/stt', { method: 'POST', body: fd, headers: { 'x-sia-pass': PASS } }),
       { ...ENV, OPENAI_API_KEY: 'k' });
     assert.equal(res.status, 503);
     assert.equal((await res.json()).error, 'quota');
@@ -320,7 +379,7 @@ test('вичерпаний ліміт OpenAI має власний код, а н
     const res2 = await worker.fetch(
       new Request('https://example.com/api/analyze', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'x-sia-pass': PASS },
         body: JSON.stringify({ transcript: 'I am worried about my future.', targets: [] }),
       }),
       { ...ENV, OPENAI_API_KEY: 'k' });
@@ -329,95 +388,197 @@ test('вичерпаний ліміт OpenAI має власний код, а н
   } finally { globalThis.fetch = realFetch; }
 });
 
-// ── Межа на кількість запитів ───────────────────────────────────────
+// ── A1: хто має право витрачати гроші ───────────────────────────────
+//
+// Аудит 12.11.2026: ідентифікатор пристрою надсилав сам клієнт, тож нове
+// значення заголовка давало нову квоту. Тепер платний запит вимагає
+// підписаної перепустки, а будь-який сумнів ЗАКРИВАЄ доступ.
 
-test('межа рахується по пристрою, а не по IP, коли пристрій відомий', async () => {
-  const { callerOf } = await import('../worker/ratelimit.js');
-  const req = (h) => ({ headers: { get: (k) => h[k.toLowerCase()] ?? null } });
-  assert.equal(callerOf(req({ 'x-sia-device': 'abc123xyz' })), 'd:abc123xyz');
-  // Без пристрою падаємо на IP — гірше, але не поламано.
-  assert.equal(callerOf(req({ 'cf-connecting-ip': '1.2.3.4' })), 'i:1.2.3.4');
-  // Підроблений ідентифікатор дивної форми не стає ключем.
-  assert.equal(callerOf(req({ 'x-sia-device': 'a b', 'cf-connecting-ip': '5.6.7.8' })), 'i:5.6.7.8');
+test('A1: без перепустки платний запит не проходить', async () => {
+  const quiet = console.error; console.error = () => {};
+  try {
+    const req = new Request('https://example.com/api/analyze', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ transcript: 'I am scared.' }),
+    });
+    const res = await worker.fetch(req, ENV);
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).error, 'no_pass');
+  } finally { console.error = quiet; }
 });
 
-test('межа пропускає звичайне користування і зупиняє цикл', async () => {
-  const { checkAndCount } = await import('../worker/ratelimit.js');
-  const rows = [];
-  const db = fakeUsageDb(rows);
-
-  // День із кількома перезаписами — десяток запитів. Має пройти весь.
-  for (let i = 0; i < 12; i++) {
-    const r = await checkAndCount(db, 'd:person', Date.now(), { perHour: 60, perDay: 200 });
-    assert.equal(r.ok, true, 'справжня людина не має впертися в межу: запит ' + (i + 1));
-  }
+test('A1: підроблена перепустка не проходить', async () => {
+  const quiet = console.error; console.error = () => {};
+  try {
+    const res = await worker.fetch(
+      post('/api/analyze', { transcript: 'I am scared.' }, { 'x-sia-pass': 'v1.eyJpZCI6ImhhY2siLCJleHAiOjk5OTk5OTk5OTk5OTl9.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' }),
+      ENV);
+    assert.equal(res.status, 403);
+  } finally { console.error = quiet; }
 });
 
-test('межа зупиняє, коли запитів забагато', async () => {
-  const { checkAndCount } = await import('../worker/ratelimit.js');
-  const rows = [];
-  const db = fakeUsageDb(rows);
-  const limits = { perHour: 5, perDay: 200 };
-  for (let i = 0; i < 5; i++) {
-    assert.equal((await checkAndCount(db, 'd:bot', Date.now(), limits)).ok, true);
-  }
-  const blocked = await checkAndCount(db, 'd:bot', Date.now(), limits);
-  assert.equal(blocked.ok, false);
-  assert.equal(blocked.scope, 'hour');
+test('A1: прострочена перепустка не проходить', async () => {
+  const { verifyPass } = await import('../worker/access.js');
+  const old = await mintPass(SECRET, 'tester', 1);
+  const later = Date.now() + 2 * 86400_000;
+  assert.equal((await verifyPass(SECRET, old, later)).reason, 'expired');
 });
 
-test('межі різних пристроїв не змішуються', async () => {
-  const { checkAndCount } = await import('../worker/ratelimit.js');
-  const rows = [];
-  const db = fakeUsageDb(rows);
-  const limits = { perHour: 2, perDay: 200 };
-  await checkAndCount(db, 'd:one', Date.now(), limits);
-  await checkAndCount(db, 'd:one', Date.now(), limits);
-  assert.equal((await checkAndCount(db, 'd:one', Date.now(), limits)).ok, false);
-  // Інша людина не має постраждати від сусіда.
-  assert.equal((await checkAndCount(db, 'd:two', Date.now(), limits)).ok, true);
+test('A1: перепустка, підписана чужим секретом, не проходить', async () => {
+  const { verifyPass } = await import('../worker/access.js');
+  const foreign = await mintPass('інший-секрет', 'tester', 30);
+  assert.equal((await verifyPass(SECRET, foreign)).reason, 'bad_signature');
 });
 
-test('поломка сховища НЕ блокує людину', async () => {
-  const { checkAndCount } = await import('../worker/ratelimit.js');
-  // Запобіжник, який при власній аварії валить продукт, шкідливіший за
-  // загрозу, від якої він боронить.
-  const brokenDb = { prepare() { throw new Error('D1 down'); } };
-  const r = await checkAndCount(brokenDb, 'd:person');
+test('A1: чинна перепустка розпізнається й несе ідентифікатор', async () => {
+  const { verifyPass } = await import('../worker/access.js');
+  const r = await verifyPass(SECRET, PASS);
   assert.equal(r.ok, true);
+  assert.equal(r.id, 'tester');
 });
 
-test('аварійний вимикач знімає межі без деплою', async () => {
-  const { limitsEnabled } = await import('../worker/ratelimit.js');
-  assert.equal(limitsEnabled({}), true);
-  assert.equal(limitsEnabled({ LIMITS_OFF: '1' }), false);
-  assert.equal(limitsEnabled({ LIMITS_OFF: '0' }), true);
+test('A1: доступ окремого тестувальника можна відкликати', async () => {
+  const quiet = console.error; console.error = () => {};
+  try {
+    const env = { ...ENV, DB: fakeQuotaDb({ revoked: ['tester'] }) };
+    const res = await worker.fetch(post('/api/analyze', { transcript: 'I am scared.' }), env);
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).error, 'no_pass');
+  } finally { console.error = quiet; }
 });
 
-/** Найпростіша підробка D1: тримає рядки в масиві. */
-function fakeUsageDb(rows) {
-  return {
-    exec: async () => {},
-    prepare(sql) {
-      let args = [];
-      return {
-        bind(...a) { args = a; return this; },
-        async first() {
-          const [hourAgo, dayAgo, who, since] = args;
-          const mine = rows.filter(r => r.who === who && r.at > since);
-          return {
-            h: mine.filter(r => r.at > hourAgo).length,
-            d: mine.filter(r => r.at > dayAgo).length,
-          };
-        },
-        async run() {
-          if (/INSERT/.test(sql)) rows.push({ who: args[0], at: args[1] });
-          if (/DELETE/.test(sql)) {
-            for (let i = rows.length - 1; i >= 0; i--) if (rows[i].at < args[0]) rows.splice(i, 1);
-          }
-          return { success: true };
-        },
-      };
-    },
-  };
-}
+test('A1: без секрету для підпису платний запит блокується, а не пропускається', async () => {
+  const quiet = console.error; console.error = () => {};
+  try {
+    const res = await worker.fetch(post('/api/analyze', { transcript: 'I am scared.' }),
+      { ...ENV, INVITE_SECRET: '' });
+    assert.equal(res.status, 503);
+    assert.equal((await res.json()).error, 'ai_unavailable');
+  } finally { console.error = quiet; }
+});
+
+test('A1: поломка сховища БЛОКУЄ платний запит', async () => {
+  // Розворот попереднього рішення, погоджений із власником. Раніше збій
+  // обліку пропускав запит, щоб не валити живих людей. При відкритому
+  // платному ендпоінті це означало чужі гроші без стелі.
+  const quiet = console.error; console.error = () => {};
+  try {
+    const broken = { async exec() { throw new Error('D1 down'); }, prepare() { throw new Error('D1 down'); } };
+    const res = await worker.fetch(post('/api/analyze', { transcript: 'I am scared.' }),
+      { ...ENV, DB: broken });
+    assert.equal(res.status, 503);
+    assert.equal((await res.json()).error, 'ai_unavailable');
+  } finally { console.error = quiet; }
+});
+
+test('A1: аварійний вимикач спиняє платні запити', async () => {
+  const res = await worker.fetch(post('/api/analyze', { transcript: 'I am scared.' }),
+    { ...ENV, AI_OFF: '1' });
+  assert.equal(res.status, 503);
+  assert.equal((await res.json()).error, 'ai_off');
+});
+
+test('A1: безкоштовні події не вимагають перепустки', async () => {
+  const req = new Request('https://example.com/api/events', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ events: [] }),
+  });
+  const res = await worker.fetch(req, ENV);
+  assert.notEqual(res.status, 403, 'аналітика не має впиратися в перепустку');
+});
+
+// ── A1: квоти ───────────────────────────────────────────────────────
+
+test('A1: лічильник росте одним атомарним запитом', async () => {
+  const { countAndCheck } = await import('../worker/ratelimit.js');
+  const db = fakeQuotaDb();
+  // Паралельні запити не мають обганяти одне одного: кожен бачить своє
+  // число, і жодне не повторюється.
+  const seen = await Promise.all(Array.from({ length: 10 }, () =>
+    countAndCheck(db, 'p1', { limits: { perMinute: 100, perHour: 100, perDay: 100 } })));
+  assert.ok(seen.every(r => r.ok));
+  const dayKey = [...db.__counters.keys()].find(k => k.startsWith('p1|d:'));
+  assert.equal(db.__counters.get(dayKey), 10, 'жоден запит не загубився');
+});
+
+test('A1: звичайне користування в межі вкладається', async () => {
+  const { countAndCheck } = await import('../worker/ratelimit.js');
+  const db = fakeQuotaDb();
+  for (let i = 0; i < 10; i++) {
+    const r = await countAndCheck(db, 'людина', { limits: { perMinute: 12, perHour: 60, perDay: 200 } });
+    assert.equal(r.ok, true, 'справжня людина не має впертися: запит ' + (i + 1));
+  }
+});
+
+test('A1: сплеск зупиняється хвилинною межею', async () => {
+  const { countAndCheck } = await import('../worker/ratelimit.js');
+  const db = fakeQuotaDb();
+  const limits = { perMinute: 3, perHour: 60, perDay: 200 };
+  for (let i = 0; i < 3; i++) assert.equal((await countAndCheck(db, 'бот', { limits })).ok, true);
+  const blocked = await countAndCheck(db, 'бот', { limits });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.scope, 'minute');
+});
+
+test('A1: квоти різних перепусток не змішуються', async () => {
+  const { countAndCheck } = await import('../worker/ratelimit.js');
+  const db = fakeQuotaDb();
+  const limits = { perMinute: 2, perHour: 60, perDay: 200 };
+  await countAndCheck(db, 'один', { limits });
+  await countAndCheck(db, 'один', { limits });
+  assert.equal((await countAndCheck(db, 'один', { limits })).ok, false);
+  assert.equal((await countAndCheck(db, 'два', { limits })).ok, true, 'сусід не винен');
+});
+
+test('A1: глобальна денна стеля спиняє всіх разом', async () => {
+  const { countAndCheck } = await import('../worker/ratelimit.js');
+  const db = fakeQuotaDb();
+  const opts = { limits: { perMinute: 999, perHour: 999, perDay: 999 }, globalDay: 3 };
+  for (let i = 0; i < 3; i++) assert.equal((await countAndCheck(db, 'хтось' + i, opts)).ok, true);
+  const blocked = await countAndCheck(db, 'ще-хтось', opts);
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.scope, 'global');
+});
+
+test('A1: немає сховища — немає платного запиту', async () => {
+  const { countAndCheck } = await import('../worker/ratelimit.js');
+  assert.equal((await countAndCheck(null, 'хтось')).ok, false);
+});
+
+test('A1: LIMITS_OFF знімає лише особисті межі, не доступ і не стелю', async () => {
+  const { perUserLimitsEnabled, aiEnabled, globalDayCap } = await import('../worker/ratelimit.js');
+  assert.equal(perUserLimitsEnabled({}), true);
+  assert.equal(perUserLimitsEnabled({ LIMITS_OFF: '1' }), false);
+  // Вимикач налагодження не сміє відчиняти платний ендпоінт назовні.
+  assert.equal(aiEnabled({ LIMITS_OFF: '1' }), true);
+  assert.equal(globalDayCap({ LIMITS_OFF: '1' }) > 0, true);
+});
+
+test('A1: глобальна стеля налаштовується без деплою', async () => {
+  const { globalDayCap, DEFAULT_GLOBAL_DAY } = await import('../worker/ratelimit.js');
+  assert.equal(globalDayCap({}), DEFAULT_GLOBAL_DAY);
+  assert.equal(globalDayCap({ AI_DAILY_CAP: '42' }), 42);
+  assert.equal(globalDayCap({ AI_DAILY_CAP: 'дурниця' }), DEFAULT_GLOBAL_DAY);
+});
+
+// ── A1: видача перепусток власником ─────────────────────────────────
+
+test('A1: видати перепустку може тільки власник', async () => {
+  const res = await worker.fetch(get('/invite?id=t07&key=не-той'), ENV);
+  assert.equal(res.status, 401);
+});
+
+test('A1: видана перепустка одразу чинна', async () => {
+  const { verifyPass } = await import('../worker/access.js');
+  const res = await worker.fetch(get('/invite?id=t07&days=30&key=' + encodeURIComponent(ENV.STATS_KEY)), ENV);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.match(body.link, /\?pass=/);
+  const pass = decodeURIComponent(body.link.split('pass=')[1]);
+  assert.equal((await verifyPass(SECRET, pass)).id, 't07');
+});
+
+test('A1: сміттєвий ідентифікатор перепустки не приймається', async () => {
+  const res = await worker.fetch(get('/invite?id=' + encodeURIComponent('../../etc') + '&key=' + encodeURIComponent(ENV.STATS_KEY)), ENV);
+  assert.equal(res.status, 400);
+});

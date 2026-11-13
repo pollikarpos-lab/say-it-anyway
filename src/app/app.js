@@ -2,6 +2,7 @@ import { h, mount } from '../lib/dom.js';
 import * as store from '../lib/storage.js';
 import { track, flush, clearDevice } from '../lib/analytics.js';
 import { getProviders, textAsTranscript } from '../providers/index.js';
+import { adoptPassFromUrl } from '../lib/pass.js';
 import { reasonOf } from '../providers/http.js';
 import { createMockLlm } from '../providers/mock.js';
 
@@ -22,6 +23,13 @@ import { getLesson, isDayUnlocked, nextDay, builtDays, routeComplete } from '../
 import { ROUTES, getRoute, DEFAULT_ROUTE_ID, nextRouteAfter } from '../content/routes.js';
 
 const root = document.getElementById('root');
+
+// Перепустка забирається з адреси ДО створення провайдерів: саме від неї
+// залежить, працюватиме застосунок із AI чи на правилах. Параметр при
+// цьому стирається з адресного рядка — щоб не осідав в історії й у
+// скопійованих посиланнях.
+adoptPassFromUrl();
+
 const providers = getProviders();
 
 let state = store.load();
@@ -404,7 +412,13 @@ async function afterTranscript(t, lesson) {
       const local = await fallbackLlm.analyze({
         transcript: t.text, targets: lesson.targets,
       });
-      ls.analysis = { ...local, isDemo: false, fellBack: true, provider: 'rule-based-fallback' };
+      // Причина потрібна не для логу, а для екрана: «зв'язок не
+      // спрацював» і «AI тимчасово вимкнено» — різні речі, і людина має
+      // право знати, яка саме з них сталася.
+      ls.analysis = {
+        ...local, isDemo: false, fellBack: true,
+        provider: 'rule-based-fallback', reason: reasonOf(err),
+      };
     } catch {
       // Навіть правила не спрацювали — тоді це чистий провал.
       ls.analysis = {

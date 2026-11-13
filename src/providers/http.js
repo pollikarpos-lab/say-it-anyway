@@ -6,6 +6,7 @@
 import { dropEmptyCorrections, revertSwap } from '../lib/equivalents.js';
 import { guardAnalysis } from '../lib/meaning.js';
 import { deviceId } from '../lib/analytics.js';
+import { getPass } from '../lib/pass.js';
 
 // Розпізнавання довше за розбір: спершу вивантажується аудіо, і на
 // мобільному інтернеті саме вивантаження може з'їсти більшу частину часу.
@@ -21,6 +22,13 @@ function deviceHeaders(isForm) {
     const id = deviceId();
     if (id) h['x-sia-device'] = id;
   } catch { /* приватний режим без сховища — підемо без заголовка */ }
+  // Перепустка закритого тесту. Саме за нею сервер вирішує, чи цей запит
+  // оплачений; ідентифікатор пристрою лишається тільки для статистики і
+  // більше нічого не відчиняє.
+  try {
+    const pass = getPass();
+    if (pass) h['x-sia-pass'] = pass;
+  } catch { /* без сховища перепустки немає — сервер відмовить, і це правильно */ }
   return h;
 }
 

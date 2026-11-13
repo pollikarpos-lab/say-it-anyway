@@ -1,6 +1,7 @@
 import { createMockStt, createMockLlm, createBrowserTts } from './mock.js';
 import { createHttpStt, createHttpLlm, createHttpTts } from './http.js';
 import { getLesson } from '../content/lessons.js';
+import { hasPass } from '../lib/pass.js';
 
 /**
  * Конфіг читається з window.__SIA_CONFIG__ (файл config.js, який кладе
@@ -13,7 +14,12 @@ function cfg() {
 
 export function getProviders() {
   const { mode, apiBaseUrl } = cfg();
-  const useHttp = mode === 'http' && !!apiBaseUrl;
+  // ПЛАТНИЙ ШЛЯХ ВІДЧИНЯЄ ПЕРЕПУСТКА, і тільки вона. Без неї застосунок
+  // не стукає на сервер узагалі: уроки, тексти, диктор і розбір за
+  // правилами працюють, а платні запити просто не відбуваються. Так
+  // публічний демонстраційний режим лишається безпечним — не тому, що
+  // сервер відмовить, а тому, що звернення немає.
+  const useHttp = mode === 'http' && !!apiBaseUrl && hasPass();
   return {
     mode: useHttp ? 'http' : 'mock',
     // Демо-текст береться за днем І за маршрутом. Тільки за днем — означало

@@ -12,7 +12,14 @@ import { buildMessages, parseAnalysis, extractText, buildRequestBody } from './p
 import { filterAiOutput } from '../src/lib/safety.js';
 import { EVENTS, ALLOWED_PROPS } from '../src/lib/analytics.js';
 import { statsPage } from './stats.js';
-import { ensureUsageTable, callerOf, checkAndCount, limitsEnabled } from './ratelimit.js';
+import {
+  ensureQuotaTable, countAndCheck, sweepQuota,
+  aiEnabled, perUserLimitsEnabled, globalDayCap, LIMITS,
+} from './ratelimit.js';
+import {
+  mintPass, verifyPass, validId, passOf,
+  ensureRevokedTable, isRevoked, revoke, unrevoke,
+} from './access.js';
 
 const OPENAI = 'https://api.openai.com/v1';
 
@@ -296,6 +303,34 @@ export default {
       }
     }
 
+    // Перепустки для закритого пілоту. GET і в браузері — щоб власник
+    // міг видати посилання, не відкриваючи термінал. Захищено тим самим
+    // ключем, що й статистика.
+    if (url.pathname === '/invite' || url.pathname === '/revoke' || url.pathname === '/unrevoke') {
+      if (!env.STATS_KEY || url.searchParams.get('key') !== env.STATS_KEY) {
+        return new Response('Потрібен ключ.', { status: 401 });
+      }
+      if (!env.INVITE_SECRET) return fail('no_secret', 'Не налаштований INVITE_SECRET.', 503);
+      const id = url.searchParams.get('id') || '';
+      if (!validId(id)) return fail('bad_id', 'id має бути з літер, цифр, _ або - (до 32 символів).', 400);
+      try {
+        if (url.pathname === '/invite') {
+          const days = Number(url.searchParams.get('days') || 60);
+          const pass = await mintPass(env.INVITE_SECRET, id, days);
+          const link = `${url.origin}/?pass=${encodeURIComponent(pass)}`;
+          return json({ id, days, link });
+        }
+        if (!env.DB) return fail('no_db', 'Сховище не налаштоване.', 503);
+        await ensureRevokedTable(env.DB);
+        if (url.pathname === '/revoke') { await revoke(env.DB, id); return json({ id, revoked: true }); }
+        await unrevoke(env.DB, id);
+        return json({ id, revoked: false });
+      } catch (e) {
+        console.error('invite_failed', (e && e.name) || 'unknown');
+        return fail('invite_failed', 'Не вдалося. Подробиці в логах.', 500);
+      }
+    }
+
     if (!url.pathname.startsWith('/api/')) {
       // Усе інше — статичний сайт. assets налаштовані у wrangler.jsonc.
       return env.ASSETS.fetch(request);
@@ -303,20 +338,68 @@ export default {
     if (request.method !== 'POST') return fail('method', 'Тільки POST.', 405);
     if (!sameOrigin(request)) return fail('origin', 'Запит з чужого джерела.', 403);
 
-    // Межа на кількість запитів з одного пристрою. Чому саме так, а не
-    // через Origin — у коментарі на початку worker/ratelimit.js.
+    // ШЛЮЗ ПЕРЕД ПЛАТНИМИ ЗАПИТАМИ.
     //
-    // Події аналітики не рахуються: вони нічого не коштують і не ходять
-    // в OpenAI, а ось їхня втрата зробила б статистику сліпою саме тоді,
-    // коли щось пішло не так.
+    // Події аналітики через нього не йдуть: вони нічого не коштують, а
+    // їхня втрата зробила б статистику сліпою саме тоді, коли щось пішло
+    // не так.
+    //
+    // Порядок перевірок — від найдешевшої до найдорожчої, і кожна з них
+    // при сумніві ЗАКРИВАЄ доступ. Безкоштовна частина застосунку від
+    // цього не страждає: вона взагалі не ходить на сервер.
     const costly = url.pathname === '/api/stt' || url.pathname === '/api/analyze';
-    if (costly && env.DB && limitsEnabled(env)) {
-      await ensureUsageTable(env.DB);
-      const gate = await checkAndCount(env.DB, callerOf(request));
-      if (!gate.ok) {
-        console.error('rate_limited', gate.scope, gate.used, gate.limit);
-        return fail('rate_limited',
-          'Забагато запитів із цього пристрою за короткий час. Спробуй за годину.', 429);
+    if (costly) {
+      // 1. Аварійний вимикач. Одна змінна — і витрати спиняються, а
+      //    застосунок далі працює на правилах.
+      if (!aiEnabled(env)) {
+        return fail('ai_off', 'Розбір із AI тимчасово вимкнений. Урок працює далі — перевірка буде за правилами.', 503);
+      }
+
+      // 2. Перепустка. Без секрету для підпису перевірити її неможливо,
+      //    а отже платити не можна: fail-closed починається тут.
+      if (!env.INVITE_SECRET) {
+        console.error('access_no_secret');
+        return fail('ai_unavailable', 'Доступ до AI зараз не налаштований. Урок працює далі.', 503);
+      }
+      const pass = await verifyPass(env.INVITE_SECRET, passOf(request));
+      if (!pass.ok) {
+        console.error('access_denied', pass.reason);
+        return fail('no_pass',
+          'Розбір із AI доступний учасникам закритого тесту. Урок працює далі — перевірка буде за правилами.', 403);
+      }
+
+      // 3. Сховище. Без нього не перевірити ні погашення перепустки, ні
+      //    квоти — тобто неможливо сказати, чи цей запит оплачений.
+      if (!env.DB) {
+        console.error('access_no_db');
+        return fail('ai_unavailable', 'Облік доступу тимчасово недоступний, тому AI вимкнено. Урок працює далі.', 503);
+      }
+
+      try {
+        await ensureRevokedTable(env.DB);
+        await ensureQuotaTable(env.DB);
+        if (await isRevoked(env.DB, pass.id)) {
+          console.error('access_revoked', pass.id);
+          return fail('no_pass', 'Ця перепустка більше не діє.', 403);
+        }
+        const gate = await countAndCheck(env.DB, pass.id, {
+          limits: LIMITS,
+          globalDay: globalDayCap(env),
+          perUser: perUserLimitsEnabled(env),
+        });
+        if (!gate.ok) {
+          console.error('rate_limited', gate.scope, gate.used, gate.limit);
+          return gate.scope === 'global'
+            ? fail('global_cap', 'Денна межа витрат на AI вичерпана. Урок працює далі — перевірка буде за правилами.', 429)
+            : fail('rate_limited', 'Забагато запитів за короткий час. Спробуй трохи пізніше.', 429);
+        }
+        if (Math.random() < 0.02) await sweepQuota(env.DB);
+      } catch (err) {
+        // ПОМИЛКА ОБЛІКУ БЛОКУЄ ПЛАТНИЙ ЗАПИТ. Раніше було навпаки, і
+        // це визнано помилкою: при відкритому платному ендпоінті збій
+        // обліку означав витрати без стелі.
+        console.error('access_storage_failed', (err && err.name) || 'unknown');
+        return fail('ai_unavailable', 'Облік доступу тимчасово недоступний, тому AI вимкнено. Урок працює далі.', 503);
       }
     }
 
