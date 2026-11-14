@@ -1,8 +1,9 @@
 import { h, mount } from '../lib/dom.js';
 import * as store from '../lib/storage.js';
-import { track, flush, clearDevice } from '../lib/analytics.js';
+import { track, flush, clearDevice, clearLog } from '../lib/analytics.js';
 import { getProviders, textAsTranscript } from '../providers/index.js';
-import { adoptPassFromUrl } from '../lib/pass.js';
+import { adoptPassFromUrl, clearPass } from '../lib/pass.js';
+import { pullInto, debouncedPush, wipeRemote, syncAvailable } from '../lib/sync.js';
 import { reasonOf } from '../providers/http.js';
 import { createMockLlm } from '../providers/mock.js';
 
@@ -63,7 +64,41 @@ function syncRouteBucket() {
   state.byRoute[id] = bucket;
 }
 
-function persist() { syncRouteBucket(); store.save(state); }
+// Прогрес їде на сервер ВІДКЛАДЕНО. persist() викликається після кожного
+// кроку уроку, і слати знімок щоразу означало б десятки зайвих запитів.
+const schedulePush = debouncedPush(
+  () => state,
+  { withPhrases: () => !!(state.privacy && state.privacy.syncPhrases) },
+);
+
+function persist() {
+  syncRouteBucket();
+  store.save(state);
+  // Синхронізація не має права нічого зламати: всередині все загорнуте.
+  try { schedulePush(); } catch {}
+}
+
+/**
+ * Підтягує прогрес із сервера при старті.
+ *
+ * Навіщо: людина, яка почистила кеш або взяла інший телефон, відкриває
+ * те саме посилання й бачить свій тиждень. Саме через це прогрес і
+ * переїхав на сервер.
+ *
+ * Якщо не вийшло — мовчимо й працюємо з місцевим станом. Помилка
+ * синхронізації не те, з чим людина має розбиратися вранці.
+ */
+async function hydrateFromServer() {
+  if (!syncAvailable()) return;
+  try {
+    const merged = await pullInto(state);
+    if (!merged) return;
+    state = merged;
+    syncRouteBucket();
+    store.save(state);
+    render();
+  } catch { /* тиша навмисна */ }
+}
 
 // Швидкість диктора мусить жити між уроками: людина обрала раз і більше
 // про це не думає. Значення тримає провайдер, збереження — app.js.
@@ -177,17 +212,28 @@ function render() {
           state = { ...store.DEFAULT_STATE, onboarded: true, mode, name, region, activeDay: 1, createdAt: new Date().toISOString() };
           ls = freshLesson(); persist(); go('#/route');
         },
-        onWipe: () => {
-          // Подію фіксуємо ДО стирання: інакше вона сама лишиться в сховищі
-          // після «видалити все» — що прямо суперечить обіцянці.
+        onWipe: async () => {
+          // A5. Аудит 12.11.2026 показав, що «видалити всі дані» видаляло
+          // не все: store.wipe() стирає sia.v1 і sia.events, але НЕ чергу
+          // sia.events.queue. Подія про саме видалення сідала в цю чергу
+          // й переживала стирання — тобто після «видалити все» з пристрою
+          // ще могла піти подія.
+          //
+          // Порядок тут важливий, і кожен крок має причину.
           track('user_data_deleted');
-          // Відправити ДО стирання: інакше подія піде разом із чергою, і ми
-          // не дізнаємося, що людина видалила дані, — а це найважливіший
-          // сигнал із усіх, які збираємо.
-          flush();
+          // 1. Дочекатися відправки. Раніше flush() не чекали, і подія
+          //    або не встигала піти, або йшла вже після стирання.
+          try { await flush(); } catch {}
+          // 2. Стерти прогрес на сервері ДО того, як зникне перепустка:
+          //    без неї ми вже не знатимемо, що саме стирати.
+          try { await wipeRemote(); } catch {}
           store.wipe();
-          // Анонімний номер пристрою теж стирається: інакше «видалити все»
-          // було б неправдою — нас усе одно впізнавали б як ту саму людину.
+          // 3. Журнал І чергу — store.wipe() черги не чіпає.
+          clearLog();
+          // 4. Перепустка: поки вона лишається, людина впізнавана, і її
+          //    прогрес можна підтягнути назад. Це не «видалити все».
+          clearPass();
+          // 5. Анонімний номер пристрою.
           clearDevice();
           state = store.load(); ls = freshLesson(); draft = {}; obIndex = 0;
           go('#/');
@@ -474,6 +520,11 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) provi
 try { window.speechSynthesis && window.speechSynthesis.getVoices(); } catch {}
 
 render();
+
+// Прогрес із сервера підтягується ПІСЛЯ першого показу: людина одразу
+// бачить застосунок, а не чекає на мережу. Якщо прогрес прийде — екран
+// перемалюється сам.
+hydrateFromServer();
 
 // діагностика для тестів
 window.__SIA__ = {

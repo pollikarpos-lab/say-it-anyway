@@ -20,6 +20,9 @@ import {
   mintPass, verifyPass, validId, passOf,
   ensureRevokedTable, isRevoked, revoke, unrevoke,
 } from './access.js';
+import {
+  ensureProgressTable, loadProgress, saveProgress, deleteProgress, MAX_PROGRESS_BYTES,
+} from './progress.js';
 
 const OPENAI = 'https://api.openai.com/v1';
 
@@ -209,6 +212,54 @@ async function handleAnalyze(request, env) {
 }
 
 
+/* ───────── прогрес ─────────
+   Ключ — ідентифікатор перепустки. Що саме сюди приїжджає, вирішує
+   src/lib/sync-shape.js на клієнті: власних речень людини тут немає,
+   якщо вона окремо цього не дозволила. */
+
+async function handleProgressGet(env, passId) {
+  try {
+    await ensureProgressTable(env.DB);
+    const { data, at } = await loadProgress(env.DB, passId);
+    return json({ data, at });
+  } catch (err) {
+    console.error('progress_get_failed', (err && err.name) || 'unknown');
+    return fail('sync_off', 'Збереження прогресу зараз недоступне.', 503);
+  }
+}
+
+async function handleProgressPut(request, env, passId) {
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body.data !== 'object' || body.data === null) {
+    return fail('no_data', 'Немає що зберігати.', 400);
+  }
+  try {
+    await ensureProgressTable(env.DB);
+    const { at } = await saveProgress(env.DB, passId, body.data);
+    return json({ ok: true, at });
+  } catch (err) {
+    if (err && err.code === 'too_big') {
+      console.error('progress_too_big');
+      return fail('too_big', 'Знімок прогресу завеликий.', 413);
+    }
+    console.error('progress_put_failed', (err && err.name) || 'unknown');
+    return fail('sync_off', 'Збереження прогресу зараз недоступне.', 503);
+  }
+}
+
+async function handleProgressDelete(env, passId) {
+  // Без цього маршруту «видалити всі дані» було б напівправдою: на
+  // пристрої чисто, а на сервері лежить тиждень людини.
+  try {
+    await ensureProgressTable(env.DB);
+    await deleteProgress(env.DB, passId);
+    return json({ ok: true });
+  } catch (err) {
+    console.error('progress_delete_failed', (err && err.name) || 'unknown');
+    return fail('sync_off', 'Не вдалося стерти прогрес на сервері.', 503);
+  }
+}
+
 /* ───────── аналітика ─────────
    Той самий білий список, що й на клієнті, повторений тут. Не з
    недовіри до свого ж коду, а тому, що клієнт — це чужий браузер:
@@ -348,6 +399,32 @@ export default {
     // при сумніві ЗАКРИВАЄ доступ. Безкоштовна частина застосунку від
     // цього не страждає: вона взагалі не ходить на сервер.
     const costly = url.pathname === '/api/stt' || url.pathname === '/api/analyze';
+    const syncing = url.pathname.startsWith('/api/progress/');
+
+    // Прогрес теж вимагає перепустки — вона ж і є ключем, за яким він
+    // зберігається. Але далі шляхи розходяться: платний запит при
+    // сумніві блокується, а синхронізація просто не відбувається.
+    // Збій сховища прогресу не має права зупинити урок.
+    let syncPassId = null;
+    if (syncing) {
+      if (!env.INVITE_SECRET || !env.DB) return fail('sync_off', 'Збереження прогресу зараз недоступне.', 503);
+      const p = await verifyPass(env.INVITE_SECRET, passOf(request));
+      if (!p.ok) return fail('no_pass', 'Потрібна перепустка.', 403);
+      syncPassId = p.id;
+      try {
+        await ensureRevokedTable(env.DB);
+        if (await isRevoked(env.DB, syncPassId)) return fail('no_pass', 'Ця перепустка більше не діє.', 403);
+        const gate = await countAndCheck(env.DB, 'sync:' + syncPassId, {
+          limits: { perMinute: 20, perHour: 300, perDay: 2000 },
+          countGlobal: false,
+        });
+        if (!gate.ok) return fail('rate_limited', 'Забагато збережень за короткий час.', 429);
+      } catch (err) {
+        console.error('sync_storage_failed', (err && err.name) || 'unknown');
+        return fail('sync_off', 'Збереження прогресу зараз недоступне.', 503);
+      }
+    }
+
     if (costly) {
       // 1. Аварійний вимикач. Одна змінна — і витрати спиняються, а
       //    застосунок далі працює на правилах.
@@ -407,6 +484,9 @@ export default {
       if (url.pathname === '/api/stt') return await handleStt(request, env);
       if (url.pathname === '/api/analyze') return await handleAnalyze(request, env);
       if (url.pathname === '/api/events') return await handleEvents(request, env);
+      if (url.pathname === '/api/progress/get') return await handleProgressGet(env, syncPassId);
+      if (url.pathname === '/api/progress/put') return await handleProgressPut(request, env, syncPassId);
+      if (url.pathname === '/api/progress/delete') return await handleProgressDelete(env, syncPassId);
       return fail('not_found', 'Немає такого методу.', 404);
     } catch (err) {
       // Текст користувача в лог не пишеться ніколи — тільки тип помилки.

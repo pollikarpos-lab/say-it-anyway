@@ -71,13 +71,16 @@ const BUMP =
  */
 export async function countAndCheck(db, who, {
   now = Date.now(), limits = LIMITS, globalDay = DEFAULT_GLOBAL_DAY, perUser = true,
+  countGlobal = true,
 } = {}) {
   if (!db) return { ok: false, scope: 'storage', reason: 'no_db' };
   const b = buckets(now);
 
-  const stmts = [
-    db.prepare(BUMP).bind(GLOBAL, b.day, now),
-  ];
+  // Глобальна стеля — про ГРОШІ. Безкоштовні маршрути (синхронізація
+  // прогресу) її не рухають: інакше збереження прогресу з'їдало б ліміт,
+  // призначений для запитів в OpenAI, і людина лишалася б без розбору
+  // через те, що застосунок справно зберігав її прогрес.
+  const stmts = countGlobal ? [db.prepare(BUMP).bind(GLOBAL, b.day, now)] : [];
   if (perUser) {
     stmts.push(
       db.prepare(BUMP).bind(who, b.minute, now),
@@ -95,17 +98,20 @@ export async function countAndCheck(db, who, {
     return Number((row && row.n) || 0);
   };
 
-  const g = nth(0);
-  if (g > globalDay) return { ok: false, scope: 'global', used: g, limit: globalDay };
+  const off = countGlobal ? 1 : 0;
+  if (countGlobal) {
+    const g = nth(0);
+    if (g > globalDay) return { ok: false, scope: 'global', used: g, limit: globalDay };
+  }
 
   if (perUser) {
-    const [m, h, d] = [nth(1), nth(2), nth(3)];
+    const [m, h, d] = [nth(off), nth(off + 1), nth(off + 2)];
     if (m > limits.perMinute) return { ok: false, scope: 'minute', used: m, limit: limits.perMinute };
     if (h > limits.perHour) return { ok: false, scope: 'hour', used: h, limit: limits.perHour };
     if (d > limits.perDay) return { ok: false, scope: 'day', used: d, limit: limits.perDay };
   }
 
-  return { ok: true, used: g, limit: globalDay };
+  return { ok: true, used: countGlobal ? nth(0) : 0, limit: globalDay };
 }
 
 /** Прибирання старих вікон. Викликається зрідка, не на кожному запиті. */
