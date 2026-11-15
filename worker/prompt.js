@@ -175,7 +175,17 @@ export function extractText(data) {
   return '';
 }
 
-/** Тіло запиту під той інтерфейс, який насправді доступний. */
+/**
+ * Тіло запиту під той інтерфейс, який насправді доступний.
+ *
+ * ПРО `store: false`. Звірено з документацією OpenAI 15.11.2026
+ * (developers.openai.com/api/docs/guides/your-data): для Responses API
+ * за замовчуванням діє «30 day Application State retention period» —
+ * тобто наша відповідь лежала б у них місяць. З `store: false` як
+ * стану вона не зберігається. Журнали для контролю зловживань живуть
+ * окремо й до 30 днів — на них цей прапорець не впливає, і обіцяти
+ * нульове зберігання ми не маємо права.
+ */
 export function buildRequestBody({ path, model, messages, maxTokens = 900 }) {
   const isChat = String(path).includes('chat/completions');
   if (isChat) {
@@ -184,6 +194,7 @@ export function buildRequestBody({ path, model, messages, maxTokens = 900 }) {
       temperature: 0.2,
       response_format: { type: 'json_object' },
       max_tokens: maxTokens,
+      store: false,
     };
   }
   // /v1/responses: системна частина йде окремо в instructions
@@ -194,5 +205,6 @@ export function buildRequestBody({ path, model, messages, maxTokens = 900 }) {
     instructions: system ? system.content : undefined,
     input: user ? user.content : '',
     max_output_tokens: maxTokens,
+    store: false,
   };
 }
