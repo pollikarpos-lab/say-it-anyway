@@ -74,6 +74,15 @@ const post = (path, body, headers = {}) =>
   });
 const get = (path) => new Request('https://example.com' + path, { method: 'GET' });
 
+
+/** Правдоподібний запис: магічні байти WebM і достатній розмір.
+ *  Однобайтовий блоб тепер відсікається на сервері як «немає звуку». */
+function fakeWebm(bytes = 2048) {
+  const a = new Uint8Array(bytes);
+  a.set([0x1a, 0x45, 0xdf, 0xa3], 0);
+  return new Blob([a], { type: 'audio/webm' });
+}
+
 /** Підставляє відповідь OpenAI на час одного виклику. */
 async function withUpstream(reply, fn) {
   const real = globalThis.fetch;
@@ -191,7 +200,7 @@ test('назву моделі можна змінити змінною сере�
 
 test('невідома адреса розпізнавання називається прямо', async () => {
   const fd = new FormData();
-  fd.append('audio', new Blob(['x'], { type: 'audio/webm' }), 'a.webm');
+  fd.append('audio', fakeWebm(), 'a.webm');
   const req = new Request('https://example.com/api/stt', { method: 'POST', body: fd, headers: { 'x-sia-pass': PASS } });
   const res = await withUpstream(() => new Response('{}', { status: 404 }), () => worker.fetch(req, ENV));
   assert.equal((await res.json()).error, 'bad_stt');
@@ -199,7 +208,7 @@ test('невідома адреса розпізнавання називаєт�
 
 test('відмова в дозволі на розпізнавання не плутається зі збоєм', async () => {
   const fd = new FormData();
-  fd.append('audio', new Blob(['x'], { type: 'audio/webm' }), 'a.webm');
+  fd.append('audio', fakeWebm(), 'a.webm');
   const req = new Request('https://example.com/api/stt', { method: 'POST', body: fd, headers: { 'x-sia-pass': PASS } });
   const res = await withUpstream(() => new Response('{}', { status: 403 }), () => worker.fetch(req, ENV));
   assert.equal((await res.json()).error, 'stt_forbidden');
@@ -369,7 +378,7 @@ test('вичерпаний ліміт OpenAI має власний код, а н
   globalThis.fetch = async () => new Response('rate limited', { status: 429 });
   try {
     const fd = new FormData();
-    fd.append('audio', new Blob([new Uint8Array(64)], { type: 'audio/webm' }), 'a.webm');
+    fd.append('audio', fakeWebm(), 'a.webm');
     const res = await worker.fetch(
       new Request('https://example.com/api/stt', { method: 'POST', body: fd, headers: { 'x-sia-pass': PASS } }),
       { ...ENV, OPENAI_API_KEY: 'k' });

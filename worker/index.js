@@ -9,7 +9,7 @@
 // домені — без CORS і без окремого сервера.
 
 import { buildMessages, parseAnalysis, extractText, buildRequestBody } from './prompt.js';
-import { filterAiOutput } from '../src/lib/safety.js';
+import { filterAiOutput, detectCrisis } from '../src/lib/safety.js';
 import { EVENTS, ALLOWED_PROPS } from '../src/lib/analytics.js';
 import { statsPage } from './stats.js';
 import {
@@ -62,6 +62,56 @@ const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
 const MAX_TRANSCRIPT_CHARS = 2000;
 const MAX_EVENTS_PER_REQUEST = 100;
 
+/**
+ * Запит назовні з таймаутом.
+ *
+ * Без нього зависання в OpenAI тримало б Worker до платформної межі, а
+ * людина сиділа б перед крутилкою, не розуміючи, чи варто чекати.
+ * Таймаут перетворює невизначеність на зрозумілу відмову.
+ */
+const UPSTREAM_TIMEOUT_MS = 45_000;
+
+async function fetchUpstream(url, opts, ms = UPSTREAM_TIMEOUT_MS) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, { ...opts, signal: ctrl.signal });
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/**
+ * Який це контейнер — за першими байтами, а не за словом клієнта.
+ *
+ * Навіщо. OpenAI визначає формат за РОЗШИРЕННЯМ імені файла, а Worker
+ * надсилав усе як `answer.webm`. Safari на iPhone пише mp4 — тобто ми
+ * підписували його чужим розширенням і сподівалися, що пройде.
+ *
+ * Невідомий контейнер не відхиляється: краще спробувати й отримати
+ * зрозумілу відмову від OpenAI, ніж не пустити людину з браузером, про
+ * який ми не подумали.
+ */
+export function audioExtension(head) {
+  const b = new Uint8Array(head || []);
+  const ascii = (i, s) => [...s].every((c, k) => b[i + k] === c.charCodeAt(0));
+  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'webm';
+  if (ascii(4, 'ftyp')) return 'mp4';
+  if (ascii(0, 'OggS')) return 'ogg';
+  if (ascii(0, 'RIFF')) return 'wav';
+  if (ascii(0, 'ID3') || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return 'mp3';
+  return '';
+}
+
+/** Найменший запис, у якому взагалі може бути мовлення. */
+const MIN_AUDIO_BYTES = 1024;
+
+/** Скільки цільових конструкцій може бути в уроці. У нас їх завжди три. */
+const MAX_TARGETS = 6;
+
+/** Рівні, які розуміє промпт. Усе інше — підміна. */
+const LEVELS = new Set(['A1-A2', 'A2-B1', 'B1-B2']);
+
 const json = (obj, status = 200) =>
   new Response(JSON.stringify(obj), {
     status, headers: { 'content-type': 'application/json; charset=utf-8' },
@@ -85,17 +135,33 @@ async function handleStt(request, env) {
   const audio = form.get('audio');
   if (!audio || typeof audio === 'string') return fail('no_audio', 'Аудіо не надійшло.');
   if (audio.size > MAX_AUDIO_BYTES) return fail('too_long', 'Запис задовгий.', 413);
+  if (audio.size < MIN_AUDIO_BYTES) return fail('too_short', 'У записі немає звуку.', 400);
+
+  // Ім'я файла визначає формат для OpenAI, тому воно береться з самих
+  // байтів. Safari на iPhone пише mp4, а не webm.
+  let ext = 'webm';
+  try {
+    ext = audioExtension(await audio.slice(0, 16).arrayBuffer()) || 'webm';
+  } catch { /* не вдалося зазирнути — лишаємо webm */ }
 
   const out = new FormData();
-  out.append('file', audio, 'answer.webm');
+  out.append('file', audio, 'answer.' + ext);
   out.append('model', env.STT_MODEL || DEFAULT_STT_MODEL);
   out.append('language', String(form.get('lang') || 'en'));
 
-  const res = await fetch(`${OPENAI}${env.STT_PATH || DEFAULT_STT_PATH}`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${env.OPENAI_API_KEY}` },
-    body: out,
-  });
+  let res;
+  try {
+    res = await fetchUpstream(`${OPENAI}${env.STT_PATH || DEFAULT_STT_PATH}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.OPENAI_API_KEY}` },
+      body: out,
+    });
+  } catch (err) {
+    const timedOut = err && err.name === 'AbortError';
+    console.error('stt_upstream_unreachable', timedOut ? 'timeout' : (err && err.name) || 'unknown');
+    return fail(timedOut ? 'stt_timeout' : 'stt_failed',
+      timedOut ? 'Розпізнавання не відповіло вчасно. Спробуй ще раз.' : 'Не вдалося розпізнати запис.', 504);
+  }
   if (!res.ok) {
     // Статус — так, тіло відповіді — ні: у ньому бувають фрагменти запиту.
     console.error('stt_upstream_failed', res.status);
@@ -132,22 +198,53 @@ async function handleAnalyze(request, env) {
   if (!transcript) return fail('no_text', 'Немає тексту для розбору.');
   if (transcript.length > MAX_TRANSCRIPT_CHARS) return fail('too_long', 'Текст задовгий.', 413);
 
-  const targets = Array.isArray(body.targets) ? body.targets : [];
-  const messages = buildMessages({ transcript, targets, level: body.level || 'A2-B1' });
+  // КРИЗОВИЙ ШЛЮЗ НА СЕРВЕРІ.
+  //
+  // Та сама перевірка стоїть на клієнті й спрацьовує раніше. Ця —
+  // друга, і вона не зайва: клієнт це чужий браузер, його можна
+  // підмінити або просто звернутися до адреси напряму. Відповідь
+  // людини в кризі не має потрапити в мовну модель за жодних обставин.
+  //
+  // Текст сюди в лог не пишеться — ні в якому вигляді.
+  if (detectCrisis(transcript).crisis) {
+    console.error('crisis_blocked');
+    return fail('crisis', 'Ця відповідь не розбирається.', 422);
+  }
+
+  // Усе, що приходить від клієнта, їде в промпт — отже мусить мати
+  // перевірену форму. Клієнт це чужий браузер: сюди можна надіслати
+  // сотню «цілей» по кілобайту кожна й роздути запит у платну модель.
+  const targets = (Array.isArray(body.targets) ? body.targets : [])
+    .filter(t => t && typeof t.id === 'string' && typeof t.en === 'string')
+    .slice(0, MAX_TARGETS)
+    .map(t => ({ id: t.id.slice(0, 40), en: t.en.slice(0, 120) }));
+
+  const level = LEVELS.has(String(body.level || '')) ? String(body.level) : 'A2-B1';
+  const messages = buildMessages({ transcript, targets, level });
 
   const path = env.LLM_PATH || DEFAULT_LLM_PATH;
-  const res = await fetch(`${OPENAI}${path}`, {
-    method: 'POST',
-    headers: {
-      authorization: `Bearer ${env.OPENAI_API_KEY}`,
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify(buildRequestBody({
-      path,
-      model: env.LLM_MODEL || DEFAULT_LLM_MODEL,
-      messages,
-    })),
-  });
+  let res;
+  try {
+    res = await fetchUpstream(`${OPENAI}${path}`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${env.OPENAI_API_KEY}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(buildRequestBody({
+        path,
+        model: env.LLM_MODEL || DEFAULT_LLM_MODEL,
+        messages,
+      })),
+    });
+  } catch (err) {
+    const timedOut = err && err.name === 'AbortError';
+    console.error('llm_upstream_unreachable', timedOut ? 'timeout' : (err && err.name) || 'unknown');
+    // Людина від цього не лишається ні з чим: клієнт перейде на розбір
+    // за правилами й підпише його як такий.
+    return fail(timedOut ? 'llm_timeout' : 'analyze_failed',
+      timedOut ? 'Розбір не відповів вчасно.' : 'Розбір не вдався.', 504);
+  }
   if (!res.ok) {
     console.error('llm_upstream_failed', res.status);
     // 404 від OpenAI на цьому шляху майже завжди означає одне: моделі з
