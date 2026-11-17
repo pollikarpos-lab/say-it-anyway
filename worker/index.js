@@ -112,6 +112,49 @@ const MAX_TARGETS = 6;
 /** Рівні, які розуміє промпт. Усе інше — підміна. */
 const LEVELS = new Set(['A1-A2', 'A2-B1', 'B1-B2']);
 
+/**
+ * Доступ власника: ключ із адреси АБО з cookie.
+ *
+ * A10 з аудиту: ключ у рядку адреси осідає в історії браузера, у
+ * журналах проксі й у будь-якому скопійованому посиланні. Прибрати його
+ * з адреси зовсім не можна — власник має якось увійти першого разу, — але
+ * можна зробити так, щоб він там не лишався: при збігу ключ переїжджає в
+ * cookie (HttpOnly, недосяжний для скриптів), а адреса очищується
+ * переадресацією.
+ */
+const OWNER_COOKIE = 'sia_owner';
+
+export function cookieValue(request, name) {
+  const raw = request.headers.get('cookie') || '';
+  for (const part of raw.split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k !== name) continue;
+    const val = v.join('=');
+    // Значення кодоване: заголовки HTTP приймають лише байти 0–255, і
+    // ключ із кирилицею інакше взагалі неможливо покласти в cookie.
+    try { return decodeURIComponent(val); } catch { return val; }
+  }
+  return '';
+}
+
+function ownerKeyFrom(request, url) {
+  return { fromUrl: url.searchParams.get('key') || '', fromCookie: cookieValue(request, OWNER_COOKIE) };
+}
+
+/** Переадресація, яка ховає ключ у cookie й чистить адресу. */
+function adoptOwnerKey(url, key) {
+  const clean = new URL(url.toString());
+  clean.searchParams.delete('key');
+  return new Response('', {
+    status: 302,
+    headers: {
+      location: clean.pathname + (clean.search || ''),
+      'set-cookie': `${OWNER_COOKIE}=${encodeURIComponent(key)}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800`,
+      'cache-control': 'no-store',
+    },
+  });
+}
+
 const json = (obj, status = 200) =>
   new Response(JSON.stringify(obj), {
     status, headers: { 'content-type': 'application/json; charset=utf-8' },
@@ -428,7 +471,11 @@ export default {
     // за посиланням бачив би, скільки людей і де відвалюється.
     if (url.pathname === '/stats') {
       if (!env.DB) return fail('no_db', 'Сховище подій не налаштоване.', 503);
-      if (!env.STATS_KEY || url.searchParams.get('key') !== env.STATS_KEY) {
+      if (!env.STATS_KEY) return new Response('Статистика не налаштована.', { status: 503 });
+      const { fromUrl, fromCookie } = ownerKeyFrom(request, url);
+      // Ключ прийшов адресою — переносимо в cookie й чистимо адресу.
+      if (fromUrl && fromUrl === env.STATS_KEY) return adoptOwnerKey(url, env.STATS_KEY);
+      if (fromCookie !== env.STATS_KEY) {
         return new Response('Потрібен ключ: /stats?key=…', { status: 401 });
       }
       // Таблиця створюється тут теж, а не лише при першій події. Інакше
@@ -455,7 +502,10 @@ export default {
     // міг видати посилання, не відкриваючи термінал. Захищено тим самим
     // ключем, що й статистика.
     if (url.pathname === '/invite' || url.pathname === '/revoke' || url.pathname === '/unrevoke') {
-      if (!env.STATS_KEY || url.searchParams.get('key') !== env.STATS_KEY) {
+      if (!env.STATS_KEY) return new Response('Не налаштовано.', { status: 503 });
+      const { fromUrl, fromCookie } = ownerKeyFrom(request, url);
+      if (fromUrl && fromUrl === env.STATS_KEY) return adoptOwnerKey(url, env.STATS_KEY);
+      if (fromCookie !== env.STATS_KEY) {
         return new Response('Потрібен ключ.', { status: 401 });
       }
       if (!env.INVITE_SECRET) return fail('no_secret', 'Не налаштований INVITE_SECRET.', 503);

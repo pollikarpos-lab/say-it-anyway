@@ -73,6 +73,15 @@ const post = (path, body, headers = {}) =>
     body: JSON.stringify(body),
   });
 const get = (path) => new Request('https://example.com' + path, { method: 'GET' });
+/** Запит власника ПІСЛЯ входу: ключ уже лежить у cookie, в адресі його немає. */
+const asOwner = (path, key = 'ключ-власника') =>
+  new Request('https://example.com' + path, {
+    method: 'GET',
+    // Кодування обов'язкове: у заголовок лізуть лише байти 0–255, тож
+    // кириличний ключ без нього не передати. Саме тому ключі в тестах
+    // навмисно кириличні — щоб це не зламалося непомітно.
+    headers: { cookie: 'sia_owner=' + encodeURIComponent(key) },
+  });
 
 
 /** Правдоподібний запис: магічні байти WebM і достатній розмір.
@@ -349,7 +358,7 @@ test('статистика на порожній базі показує вор�
   // відповідь; сторінка помилки — ні.
   const db = fakeD1();
   const res = await worker.fetch(
-    new Request('https://example.com/stats?key=секрет'),
+    asOwner('/stats', 'секрет'),
     { ...ENV, DB: db, STATS_KEY: 'секрет' });
   assert.equal(res.status, 200, 'сторінка мусить відкритися');
   assert.equal(db.created, true, 'таблиця створюється й тут, не лише при першій події');
@@ -365,7 +374,7 @@ test('коли статистика справді зламалася, вона 
     prepare() { throw new Error('сховище недоступне'); },
   };
   const res = await worker.fetch(
-    new Request('https://example.com/stats?key=секрет'),
+    asOwner('/stats', 'секрет'),
     { ...ENV, DB: broken, STATS_KEY: 'секрет' });
   assert.equal(res.status, 500);
   assert.ok((await res.text()).includes('сховище недоступне'));
@@ -579,7 +588,7 @@ test('A1: видати перепустку може тільки власник
 
 test('A1: видана перепустка одразу чинна', async () => {
   const { verifyPass } = await import('../worker/access.js');
-  const res = await worker.fetch(get('/invite?id=t07&days=30&key=' + encodeURIComponent(ENV.STATS_KEY)), ENV);
+  const res = await worker.fetch(asOwner('/invite?id=t07&days=30'), ENV);
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.match(body.link, /\?pass=/);
@@ -588,6 +597,120 @@ test('A1: видана перепустка одразу чинна', async () =
 });
 
 test('A1: сміттєвий ідентифікатор перепустки не приймається', async () => {
-  const res = await worker.fetch(get('/invite?id=' + encodeURIComponent('../../etc') + '&key=' + encodeURIComponent(ENV.STATS_KEY)), ENV);
+  const res = await worker.fetch(asOwner('/invite?id=' + encodeURIComponent('../../etc')), ENV);
   assert.equal(res.status, 400);
+});
+
+
+// ── A10: ключ власника не лишається в адресному рядку ───────────────
+//
+// Ключ у рядку адреси осідає в історії браузера, у журналах проксі й у
+// будь-якому скопійованому посиланні. Прибрати його зовсім не можна —
+// власник має якось увійти першого разу, — але лишатися там він не має.
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+const swHere = dirname(fileURLToPath(import.meta.url));
+const swSrc = readFileSync(join(swHere, '..', 'sw.js'), 'utf8');
+
+test('A10: ключ з адреси переїжджає в cookie, а адреса чиститься', async () => {
+  const res = await worker.fetch(get('/stats?key=' + encodeURIComponent(ENV.STATS_KEY)),
+    { ...ENV, DB: fakeQuotaDb() });
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get('location'), '/stats', 'ключа в адресі більше немає');
+  const cookie = res.headers.get('set-cookie') || '';
+  assert.ok(cookie.includes('sia_owner=' + encodeURIComponent(ENV.STATS_KEY)),
+    'ключ має переїхати в cookie — закодованим, бо заголовок не приймає кирилиці');
+  assert.ok(/HttpOnly/i.test(cookie), 'скрипт на сторінці не повинен його читати');
+  assert.ok(/SameSite=Strict/i.test(cookie), 'чужий сайт не має надсилати його за нас');
+  assert.ok(/Secure/i.test(cookie));
+});
+
+test('A10: те саме для видачі перепусток', async () => {
+  const res = await worker.fetch(get('/invite?id=t07&key=' + encodeURIComponent(ENV.STATS_KEY)), ENV);
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get('location'), '/invite?id=t07');
+});
+
+test('A10: чужий ключ у cookie не відчиняє статистику', async () => {
+  const res = await worker.fetch(
+    new Request('https://example.com/stats', { headers: { cookie: 'sia_owner=' + encodeURIComponent('не-той') } }),
+    { ...ENV, DB: fakeQuotaDb(), STATS_KEY: 'справжній' });
+  assert.equal(res.status, 401);
+});
+
+// ── A10: service worker не кешує секретів і помилок ─────────────────
+
+/**
+ * Запускає sw.js по-справжньому в підставному оточенні й повертає його
+ * обробник запитів.
+ *
+ * Перша версія цих перевірок просто шукала рядки у файлі — і коли я
+ * навмисно прибрав ВИКЛИК offLimits, залишивши список на місці, тест
+ * не впав. Запобіжник, який не падає від поломки, не запобіжник.
+ */
+function loadServiceWorker() {
+  const handlers = {};
+  const fakeSelf = {
+    addEventListener: (type, fn) => { handlers[type] = fn; },
+    skipWaiting: () => {},
+    clients: { claim: () => {} },
+  };
+  const fakeCaches = {
+    open: async () => ({ put: async () => {}, addAll: async () => {} }),
+    match: async () => undefined,
+    keys: async () => [],
+    delete: async () => {},
+  };
+  const calls = { fetched: [], cached: [] };
+  const fakeFetch = async (req) => {
+    calls.fetched.push(String(req.url || req));
+    return new Response('ok', { status: 200 });
+  };
+  // eslint-disable-next-line no-new-func
+  new Function('self', 'location', 'caches', 'fetch', swSrc)(
+    fakeSelf, { origin: 'https://example.com' }, fakeCaches, fakeFetch);
+  return { onFetch: handlers.fetch, calls };
+}
+
+/** Чи взяв service worker цей запит на себе. */
+function swHandles(url, init = {}) {
+  const { onFetch } = loadServiceWorker();
+  let taken = false;
+  onFetch({
+    request: new Request(url, init),
+    respondWith: () => { taken = true; },
+  });
+  return taken;
+}
+
+test('A10: service worker не торкається секретних і динамічних адрес', () => {
+  // Звичайний файл оболонки — бере на себе й кешує.
+  assert.equal(swHandles('https://example.com/src/styles.css'), true,
+    'статику SW має обслуговувати, інакше офлайн не працює');
+
+  // А ці — ні. Ключ власника й перепустка не мають осідати в кеші
+  // браузера, а відповіді /api/ динамічні й кешуванню не підлягають.
+  assert.equal(swHandles('https://example.com/stats?key=секрет'), false);
+  assert.equal(swHandles('https://example.com/invite?id=t07&key=секрет'), false);
+  assert.equal(swHandles('https://example.com/revoke?id=t07'), false);
+  assert.equal(swHandles('https://example.com/api/progress/get'), false);
+  assert.equal(swHandles('https://example.com/?pass=v1.a.b'), false,
+    'адреса з перепусткою теж не має потрапляти в кеш');
+});
+
+test('A10: чужий домен і не-GET проходять повз service worker', () => {
+  assert.equal(swHandles('https://openai.com/v1/responses'), false);
+  assert.equal(swHandles('https://example.com/index.html', { method: 'POST' }), false);
+});
+
+test('A10: кешується лише вдала відповідь', () => {
+  assert.ok(/res\.ok/.test(swSrc),
+    'інакше одна помилка 500 застрягає в кеші й переживає полагоджений сервер');
+});
+
+test('A10: оболонка віддається лише там, де чекають на сторінку', () => {
+  assert.ok(/req\.mode === 'navigate'/.test(swSrc),
+    'HTML замість JS-модуля ламається так, що причину не впізнати');
 });
