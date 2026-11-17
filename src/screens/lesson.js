@@ -1051,9 +1051,17 @@ function completeStep(ctx, page) {
   const trophyLine = shadowing ? L.trophyLine : (ls.savedPhrase || splitSentences(improved)[0] || improved);
   const trophyFoot = shadowing ? L.trophyFoot : 'Тиждень тому цього речення не існувало.';
   const answer = ls.transcript ? ls.transcript.text : '';
+  // БУЛО: .join(' ') по масиву ОБ'ЄКТІВ. JavaScript мовчки перетворював
+  // кожен на «[object Object]», регулярка витягала з цього «object» і
+  // «Object» — і кожна промовлена фраза завжди давала рівно два «слова»,
+  // хоч там одне слово, хоч двадцять. На живому прикладі першого дня
+  // екран показував 4 замість 9.
+  //
+  // Метрика, яка показує вигадане число, знецінює всі інші на тому ж
+  // екрані — те саме правило, через яке з продукту прибрані дроби й бали.
   const words = shadowing
     ? (L.shadow.items.filter(i => (ls.shadowDone || []).includes(i.id))
-        .join(' ').match(/[A-Za-z'’]+/g) || []).length
+        .map(i => i.text).join(' ').match(/[A-Za-z'’]+/g) || []).length
     : (answer.match(/[A-Za-z'’]+/g) || []).length;
   const saidCount = shadowing ? (ls.shadowDone || []).length : null;
 

@@ -4,6 +4,7 @@ import { track, flush, clearDevice, clearLog } from '../lib/analytics.js';
 import { getProviders, textAsTranscript } from '../providers/index.js';
 import { adoptPassFromUrl, clearPass } from '../lib/pass.js';
 import { pullInto, debouncedPush, wipeRemote, syncAvailable } from '../lib/sync.js';
+import { usableDraft, draftOf, worthSaving } from '../lib/draft.js';
 import { reasonOf } from '../providers/http.js';
 import { createMockLlm } from '../providers/mock.js';
 
@@ -70,6 +71,35 @@ const schedulePush = debouncedPush(
   () => state,
   { withPhrases: () => !!(state.privacy && state.privacy.syncPhrases) },
 );
+
+/**
+ * Незавершений урок.
+ *
+ * A9 з аудиту: перезавантаження сторінки скидало урок на початок.
+ * Людина, яка записала відповідь, отримала розбір — і в якої заблокувався
+ * телефон, мусила записувати все наново. Це не дрібниця зручності: саме
+ * тут люди й перестають повертатися.
+ *
+ * ЩО ЗБЕРІГАЄТЬСЯ: крок, транскрипт, розбір, обрана фраза — усе, крім
+ * аудіо. Аудіо не зберігається ніколи, і це правило не порушується тут.
+ *
+ * ДЕ ЗБЕРІГАЄТЬСЯ: тільки на пристрої. Поле `draft` навмисно відсутнє в
+ * SYNCED_FIELDS, тож на сервер воно не їде — там лежала б відповідь
+ * людини, а це найчутливіше, що в нас є. На це окремий тест.
+ */
+// Самі правила живуть у src/lib/draft.js — щоб їх можна було перевірити
+// тестом без браузера.
+function saveDraft() {
+  if (!worthSaving(ls)) return;
+  state.draft = draftOf(ls, state.activeRoute);
+  persist();
+}
+
+function clearDraft() {
+  if (!state.draft) return;
+  delete state.draft;
+  persist();
+}
 
 function persist() {
   syncRouteBucket();
@@ -184,7 +214,12 @@ function render() {
       const day = Number(param) || nextDay(state.completedDays, state.activeRoute);
       const lesson = getLesson(day, state.activeRoute);
       if (!lesson || !isDayUnlocked(day, state.completedDays, state.unlockAll, state.activeRoute)) return go('#/route');
-      if (ls.day !== day) { ls = freshLesson(); ls.day = day; }
+      if (ls.day !== day) {
+        ls = freshLesson(); ls.day = day;
+        // Відновлюємо рівно той самий день, якщо людина його не докінчила.
+        const d = usableDraft(state);
+        if (d && d.day === day) { const { route, savedAt, ...rest } = d; ls = { ...ls, ...rest, audioBlob: null }; }
+      }
       if (ls.crisis) {
         return mount(root, CrisisScreen({
           region: state.region,
@@ -192,6 +227,9 @@ function render() {
           onExit: () => { ls = freshLesson(); go('#/route'); },
         }));
       }
+      // Знімок робиться на КОЖНОМУ показі уроку: кроки змінюються саме
+      // через перемалювання, тож це найнадійніша точка.
+      saveDraft();
       return mount(root, LessonScreen(lessonCtx(lesson)));
     }
 
@@ -267,6 +305,16 @@ function routeHome() {
       track('lesson_started', { day: d, mode: state.mode });
       go('#/lesson/' + d);
     },
+    draft: usableDraft(state),
+    onResumeDraft: () => {
+      const d = usableDraft(state);
+      if (!d) return;
+      const { route, savedAt, ...rest } = d;
+      ls = { ...freshLesson(), ...rest, audioBlob: null };
+      track('lesson_resumed', { day: d.day });
+      go('#/lesson/' + d.day);
+    },
+    onDropDraft: () => { clearDraft(); render(); },
     onSettings: () => go('#/settings'),
     onProgress: () => go('#/progress'),
   });
@@ -488,6 +536,9 @@ async function afterTranscript(t, lesson) {
 }
 
 function completeLesson(lesson) {
+  // День завершено — чернетка більше не потрібна й не має пропонувати
+  // «продовжити» те, що вже зроблено.
+  clearDraft();
   const day = lesson.day;
   const key = String(day);
   state.completedDays = Array.from(new Set([...(state.completedDays || []), day]));

@@ -434,6 +434,42 @@ try {
 
   const d3done = await b.eval(text());
   check('д3: урок завершено', has(d3done, 'День 3 — пройдено') && has(d3done, 'Ти сказав це'));
+
+  // ── A9: незавершений урок видно на головному екрані ──────────────
+  //
+  // Цей шлях у прогоні не траплявся жодного разу: картка показується
+  // лише коли чернетка є, а в наскрізному тесті уроки доходять до кінця.
+  // Перевіряємо окремо — разом із тим, що пройдений день її НЕ викликає.
+  // Саме перейти на головну: після завершення дня на екрані ще урок,
+  // і render() перемальовував би його, а не маршрут.
+  await b.eval(`(() => {
+    const s = window.__SIA__.state;
+    s.draft = { day: 4, route: s.activeRoute, step: 11, savedAt: Date.now(),
+                transcript: { text: 'I got through it.' } };
+    window.__SIA__.go('#/route');
+  })()`);
+  await waitFor(`location.hash === '#/route'`, { label: 'головний екран' });
+  const withDraft = await b.eval(text());
+  check('A9: головна пропонує продовжити незавершений день',
+    has(withDraft, 'Продовжити день 4') && has(withDraft, 'лишився посередині'));
+  check('A9: і дає вийти з чернетки', has(withDraft, 'Почати цей день заново'));
+  check('A9: відповідь людини на головну НЕ виводиться',
+    !has(withDraft, 'I got through it'));
+
+  await b.eval(`(() => {
+    const s = window.__SIA__.state;
+    s.draft = { day: 3, route: s.activeRoute, step: 11, savedAt: Date.now() };
+    window.__SIA__.go('#/route');
+    window.__SIA__.render();
+  })()`);
+  await waitFor(`location.hash === '#/route'`, { label: 'головний екран' });
+  check('A9: про вже пройдений день картка мовчить',
+    !has(await b.eval(text()), 'Продовжити день 3'));
+
+  // Повертаємо екран на місце: прогін далі перевіряє фінал дня 3, і
+  // моя перевірка не має права зсувати те, що йде після неї.
+  await b.eval(`(() => { delete window.__SIA__.state.draft; window.__SIA__.go('#/lesson/3'); })()`);
+  await waitFor(`location.hash === '#/lesson/3'`, { label: 'повернення у фінал дня 3' });
   check('д3: трофей — речення користувача', await b.eval(`!!document.querySelector('.trophy__text')`));
   check('д3: метрика не виглядає як оцінка', !/\b\d\s*\/\s*3\b/.test(d3done));
   check('д3: кнопка веде на день 4', has(d3done, 'Далі: день 4'));

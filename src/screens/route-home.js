@@ -1,10 +1,10 @@
 import { h, icon } from '../lib/dom.js';
 import { getRoute, ROUTES } from '../content/routes.js';
 import { isDayUnlocked, builtDays, routeComplete } from '../content/lessons.js';
-import { siteFoot } from '../app/ui.js';
+import { siteFoot, primaryBtn } from '../app/ui.js';
 import { track } from '../lib/analytics.js';
 
-export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onSwitchRoute }) {
+export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onSwitchRoute, draft, onResumeDraft, onDropDraft }) {
   const routeId = state.activeRoute || 'fear-7';
   const ROUTE = getRoute(routeId);
   const BUILT = builtDays(routeId);
@@ -31,6 +31,27 @@ export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onSwitch
         finished
           ? 'Сім днів, сім розмов уголос. Будь-який день можна пройти ще раз — відповідь буде інша.'
           : ROUTE.promise),
+
+      // НЕЗАВЕРШЕНИЙ УРОК — ПЕРШИМ, ЩО ВИДНО.
+      //
+      // Раніше перезавантаження просто скидало урок, і людина мовчки
+      // втрачала записану відповідь. Тепер вона бачить це одразу й
+      // продовжує з того самого місця — записувати заново не треба.
+      //
+      // Це не лише лагодить втрату. Людина, яка відкрила застосунок
+      // наступного дня, бачить конкретне незакінчене діло, а не загальне
+      // «продовжуй» — а це і є те, заради чого вона повертається.
+      (draft && !finished) ? h('.card.card--lift', { style: { marginBottom: '22px' } },
+        h('p.eyebrow', 'Не завершено'),
+        h('h3', { style: { marginTop: '2px' } }, `День ${draft.day} лишився посередині`),
+        h('p.tiny', { style: { marginBottom: '14px' } },
+          draft.transcript
+            ? 'Твоя відповідь збережена — записувати заново не треба.'
+            : 'Можна продовжити з того самого кроку.'),
+        primaryBtn(`Продовжити день ${draft.day}`, onResumeDraft, { arrow: '→' }),
+        h('button.btn.btn--quiet', { type: 'button', onclick: onDropDraft },
+          'Почати цей день заново'),
+      ) : null,
 
       finished ? h('.trophy', { style: { marginBottom: '22px' } },
         h('.trophy__eyebrow', 'Сім днів'),
