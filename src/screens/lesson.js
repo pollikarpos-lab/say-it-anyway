@@ -1037,6 +1037,48 @@ function nextDayNote(L) {
   );
 }
 
+/**
+ * Чим саме був цей день — і як про нього говорити.
+ *
+ * Аудит 12.11.2026: людина, яка пропустила ВСІ фрази першого дня, усе
+ * одно бачила «Ти сказав це вголос». Застосунок хвалив за те, чого не
+ * сталося — та сама заборона, через яку з продукту прибрані дроби, бали
+ * й зарахування несказаних конструкцій.
+ *
+ * Те саме з текстовим шляхом: людина, яка пройшла урок письмово, нічого
+ * вголос не казала, і вітати її за сказане — неправда. Шлях при цьому
+ * повноцінний, і соромити за нього не можна: тільки назвати як є.
+ *
+ * Чотири випадки: `spoke` — говорила; `shadowed` — повторювала за
+ * диктором; `wrote` — писала; `read` — не вимовила жодної фрази.
+ */
+export function completionWording({ shadowing, saidCount, textMode, secs, encouragement = '' }) {
+  if (shadowing && !saidCount) {
+    return {
+      kind: 'read',
+      summary: 'Жодної фрази вголос сьогодні не прозвучало — ти пропустив усі. Це не провина: іноді немає умов або не хочеться. Але вимовити вголос і є вся вправа, тож завтра варто спробувати хоч одну.',
+    };
+  }
+  if (!shadowing && textMode) {
+    return {
+      kind: 'wrote',
+      summary: 'Сьогодні ти пройшов урок текстом. Це повноцінний шлях — але вголос воно працює інакше, і наступного разу варто спробувати голосом.',
+    };
+  }
+  if (shadowing) {
+    return {
+      kind: 'shadowed',
+      summary: `Ти вимовив ${saidCount} ${plural(saidCount, 'фразу', 'фрази', 'фраз')} англійською. ${encouragement}`,
+    };
+  }
+  return {
+    kind: 'spoke',
+    summary: secs != null
+      ? `Сьогодні ти говорив ${secs} ${plural(secs, 'секунду', 'секунди', 'секунд')} мовою, якою боявся говорити.`
+      : 'Сьогодні ти сформулював це англійською — своїми словами.',
+  };
+}
+
 function completeStep(ctx, page) {
   const ls = ctx.ls;
   const L = ctx.lesson;
@@ -1065,18 +1107,31 @@ function completeStep(ctx, page) {
     : (answer.match(/[A-Za-z'’]+/g) || []).length;
   const saidCount = shadowing ? (ls.shadowDone || []).length : null;
 
+  // ЧОТИРИ РІЗНІ РЕЧІ, І НАЗИВАТИ ЇХ ОДНАКОВО НЕ МОЖНА.
+  //
+  // Аудит 12.11.2026: людина, яка пропустила ВСІ фрази першого дня,
+  // усе одно бачила «Ти сказав це вголос». Застосунок хвалив за те,
+  // чого не сталося, — і це та сама заборона, через яку з продукту
+  // прибрані дроби, бали й зарахування несказаних конструкцій.
+  //
+  // Те саме з текстовим шляхом: людина, яка пройшла урок письмово,
+  // нічого вголос не казала, і вітати її за сказане — неправда.
+  const w = completionWording({
+    shadowing, saidCount, textMode: !!ls.textMode, secs, encouragement: L.encouragement,
+  });
+  const headline = w.kind === 'read'
+    ? h('span', 'Сьогодні ти ', h('em', 'читав.'))
+    : w.kind === 'wrote'
+      ? h('span', 'Ти написав це ', h('em', 'англійською.'))
+      : w.kind === 'shadowed'
+        ? h('span', 'Ти сказав це ', h('em', 'уголос.'))
+        : h('span', 'Ти сказав це ', h('em', 'англійською.'));
+  const summary = w.summary;
+
   return page([
     h('p.eyebrow', { style: { marginTop: '20px' } }, `День ${L.day} — пройдено`),
-    h('h1', { style: { fontSize: '2rem', marginBottom: '14px' } },
-      shadowing ? h('span', 'Ти сказав це ', h('em', 'уголос.')) : h('span', 'Ти сказав це ', h('em', 'англійською.'))),
-    h('p.muted', { style: { marginBottom: '22px' } },
-      shadowing
-        ? (saidCount
-            ? `Ти вимовив ${saidCount} ${plural(saidCount, 'фразу', 'фрази', 'фраз')} англійською. ${L.encouragement}`
-            : L.encouragement)
-        : (secs != null
-            ? `Сьогодні ти говорив ${secs} ${plural(secs, 'секунду', 'секунди', 'секунд')} мовою, якою боявся говорити.`
-            : 'Сьогодні ти сформулював це англійською — своїми словами.')),
+    h('h1', { style: { fontSize: '2rem', marginBottom: '14px' } }, headline),
+    h('p.muted', { style: { marginBottom: '22px' } }, summary),
 
     trophyLine ? h('.trophy',
       h('.trophy__eyebrow', shadowing ? 'Фраза дня' : 'Твоє речення сьогодні'),

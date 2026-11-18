@@ -234,7 +234,7 @@ function render() {
     }
 
     case 'progress':
-      return mount(root, ProgressScreen({ state, onBack: () => go('#/route') }));
+      return mount(root, ProgressScreen({ state, providerMode: providers.mode, onBack: () => go('#/route') }));
 
     case 'settings':
       return mount(root, SettingsScreen({
