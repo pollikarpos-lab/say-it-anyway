@@ -439,7 +439,13 @@ function recordStep(ctx, frame) {
   let recorder = null, recording = false;
   let quietTries = 0;
   const bars = Array.from({ length: 21 }, () => h('i'));
-  const timerEl = h('.timer', '0:00', h('small', ' / 1:00'));
+  // Межа береться з уроку ДО того, як намалювати таймер. Раніше тут стояло
+  // жорстке «/ 1:00», а справжня межа підставлялася тільки першим тіком
+  // запису — тобто день-монолог обіцяв півтори хвилини в тексті й показував
+  // «0:00 / 1:00» на екрані, доки людина не натисне мікрофон. Обіцянка і
+  // цифра на екрані мусять збігатися з першої секунди.
+  const maxMs = L.maxRecordingMs || MAX_RECORDING_MS;
+  const timerEl = h('.timer', '0:00', h('small', ' / ' + fmtTime(maxMs)));
   const limitFill = h('i');
   const hint = h('p.caption.center', { style: { minHeight: '20px', marginBottom: 0 } },
     'Натисни й говори. Можна зупинити раніше.');
@@ -453,9 +459,6 @@ function recordStep(ctx, frame) {
       bars[i].style.opacity = String(0.4 + v * 0.6);
     }
   };
-  // Межа береться з уроку: день-монолог обіцяє довшу відповідь і мусить її
-  // дати. Підпис під таймером рахується з того ж числа, щоб не розійтися.
-  const maxMs = L.maxRecordingMs || MAX_RECORDING_MS;
   const setTime = (ms) => {
     timerEl.replaceChildren(document.createTextNode(fmtTime(ms)),
       h('small', ' / ' + fmtTime(maxMs)));

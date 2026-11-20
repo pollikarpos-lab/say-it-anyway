@@ -1237,6 +1237,71 @@ try {
   const swReg = await b.eval(`navigator.serviceWorker.getRegistrations().then(r=>r.length)`);
   check('service worker зареєстровано', swReg > 0, `реєстрацій: ${swReg}`);
 
+  /* ═══════════════════════════════════════════
+     СЬОМИЙ МАРШРУТ — «Коли сил немає» (tired-7)
+     Коротка перевірка найновішої теми, і стоїть вона в самому кінці
+     навмисно: тут ми перемикаємо маршрут напряму в стані, а не через
+     інтерфейс, і такий перемикач посеред прогону зіпсував би всі
+     наступні переходи за номером дня — на цьому вже горіли.
+     ═══════════════════════════════════════════ */
+  await b.setViewport(390, 844, 2);
+  await b.goto(URL_BASE); await wait(600);
+  await b.eval(`localStorage.clear(); const s = window.__SIA__.state;
+    s.onboarded = true; s.mode = 'christian'; s.activeRoute = 'tired-7'; s.unlockAll = true;
+    window.__SIA__.go('#/route'); true`);
+  await wait(500);
+  check('м7: тема відкрилася', await b.eval(`window.__SIA__.state.activeRoute === 'tired-7'`));
+  const r7txt = await b.eval(text());
+  check('м7: власна обіцянка теми', has(r7txt, 'попросиш про відпочинок або допомогу'));
+  sweepStray('м7 / домашній', r7txt);
+
+  // День 1 — повторення за диктором. Три фрази, жодного розбору.
+  await b.eval(`window.__SIA__.go('#/lesson/1')`); await wait(500);
+  await b.eval(clickText('Почати')); await wait(250);
+  await b.eval(clickText('Далі')); await wait(250);
+  check('д1/м7: Матвія 11:28 звірено', has(await b.eval(text()), 'струджені та обтяжені'));
+  await b.eval(clickText('Тепер англійською')); await wait(250);
+  check('д1/м7: BSB Matthew 11', has(await b.eval(text()), 'weary and burdened'));
+  for (const label of ['Далі', 'Далі', 'Далі']) { await b.eval(clickText(label)); await wait(250); }
+  await b.eval(clickText('Згоден, далі')); await wait(350);
+  check('д1/м7: екран повторення', has(await b.eval(text()), 'Фраза 1 з 3'));
+  await recordInto('.mic', 1400);
+  for (let i = 2; i <= 3; i++) {
+    await b.eval(clickText('Наступна фраза')); await wait(350);
+    await recordInto('.mic', 1200);
+  }
+  await b.eval(clickText('Завершити')); await wait(600);
+  const d1done7 = await b.eval(text());
+  check('д1/м7: урок завершено', has(d1done7, 'День 1 — пройдено'));
+  // Фраза-заохочення дня 1 — РЯДОК, а не масив. Масив DOM склеїв би через
+  // кому: «…щодня.,Завтра вже обиратимеш…». У чернетці теми стояв масив.
+  check('д1/м7: заохочення не склеєне комами', !/\.,/.test(d1done7), d1done7.slice(0, 160));
+
+  // День 2 — рамка. Слоти власні (tired/time), і їх саме два, як у решті
+  // маршрутів: речення на три слоти виходило найдовшим у застосунку.
+  await b.eval(clickText('Далі: день 2')); await wait(500);
+  for (const label of ['Почати', 'Далі', 'Тепер англійською', 'Далі', 'Далі', 'Далі']) {
+    await b.eval(clickText(label)); await wait(250);
+  }
+  check('д2/м7: екран рамки', has(await b.eval(text()), 'Збери'));
+  check('д2/м7: варіанти обох слотів намальовані',
+    await b.eval(`document.querySelectorAll('.chip').length >= 8`));
+  await b.eval(clickText('call my mom', '.chip')); await wait(250);
+  await b.eval(clickText('eat', '.chip')); await wait(250);
+  check('д2/м7: речення зібралося',
+    has(await b.eval(text()), 'I’m too tired to call my mom, and I don’t even have time to eat.'));
+  await b.shot(SHOTS + '95-route7-day2-template.png', { full: true });
+
+  // День 7 — монолог. Обіцяно 60–90 секунд, тож і лічильник мусить
+  // показувати півтори хвилини, а не хвилину.
+  await b.eval(`window.__SIA__.go('#/lesson/7')`); await wait(500);
+  for (const label of ['Почати', 'Далі', 'Тепер англійською', 'Далі', 'Далі', 'Далі',
+                       'Я готовий відповідати', 'Згоден, далі']) {
+    await b.eval(clickText(label)); await wait(250);
+  }
+  const d7 = await b.eval(text());
+  check('д7/м7: запис дає півтори хвилини, як і обіцяно', has(d7, '1:30'), d7.slice(0, 200));
+
   /* ═══════════ Підсумок ═══════════ */
   const FONT_NOISE = /fonts\.(googleapis|gstatic)\.com|ERR_TUNNEL_CONNECTION_FAILED|favicon/i;
   const errs = b.logs.filter(l => l.level === 'error' && !FONT_NOISE.test(l.text));

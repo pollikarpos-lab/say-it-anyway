@@ -695,7 +695,12 @@ const RULES = [
     skipIf: (t) => !PAST_MARKER.test(t),
     why: 'Речення вже в минулому, тож і тут: what made me glad.' },
 
-  { id: 'cant-say-past', re: /\bi\s+can(?:'|’)?t\s+(say|remember|tell|find)\b/gi,
+  // «I can't remember the last time I slept» — ТЕПЕРІШНІЙ час, хоча в
+  // реченні стоїть «last time». Це стала конструкція: людина не пам'ятає
+  // ЗАРАЗ. Без цього винятку розбір перетворював правильне речення на
+  // «I couldn't remember the last time» — тобто псував саме ту
+  // конструкцію, якої вчить день 3 маршруту «Коли сил немає».
+  { id: 'cant-say-past', re: /\bi\s+can(?:'|’)?t\s+(say|remember|tell|find)\b(?!\s+(?:the\s+last\s+time|when))/gi,
     fix: (m) => `I couldn't ${m[1].toLowerCase()}`, kind: K.GRAMMAR, weight: 8,
     skipIf: (t) => !PAST_MARKER.test(t),
     why: 'Після «before this week» іде минулий час: I couldn’t say.' },

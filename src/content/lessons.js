@@ -40,6 +40,13 @@ import { LESSON_FORG4 } from './lesson-forg4.js';
 import { LESSON_FORG5 } from './lesson-forg5.js';
 import { LESSON_FORG6 } from './lesson-forg6.js';
 import { LESSON_FORG7 } from './lesson-forg7.js';
+import { LESSON_TIRED1 } from './lesson-tired1.js';
+import { LESSON_TIRED2 } from './lesson-tired2.js';
+import { LESSON_TIRED3 } from './lesson-tired3.js';
+import { LESSON_TIRED4 } from './lesson-tired4.js';
+import { LESSON_TIRED5 } from './lesson-tired5.js';
+import { LESSON_TIRED6 } from './lesson-tired6.js';
+import { LESSON_TIRED7 } from './lesson-tired7.js';
 import { DEFAULT_ROUTE_ID } from './routes.js';
 
 // Уроки за маршрутами. Ключ верхнього рівня — id маршруту, далі номер дня.
@@ -67,6 +74,11 @@ export const BY_ROUTE = {
   'forgive-7': {
     1: LESSON_FORG1, 2: LESSON_FORG2, 3: LESSON_FORG3, 4: LESSON_FORG4,
     5: LESSON_FORG5, 6: LESSON_FORG6, 7: LESSON_FORG7,
+  },
+
+  'tired-7': {
+    1: LESSON_TIRED1, 2: LESSON_TIRED2, 3: LESSON_TIRED3, 4: LESSON_TIRED4,
+    5: LESSON_TIRED5, 6: LESSON_TIRED6, 7: LESSON_TIRED7,
   },
 };
 

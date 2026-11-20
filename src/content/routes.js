@@ -131,7 +131,31 @@ export const ROUTE_FORGIVE = {
   ],
 };
 
-export const ROUTES = [ROUTE_FEAR, ROUTE_ALONE, ROUTE_COMPARE, ROUTE_JOY, ROUTE_WORK, ROUTE_FORGIVE];
+export const ROUTE_TIRED = {
+  id: 'tired-7',
+  title: 'Коли сил немає',
+  titleEn: 'Still Tired',
+  blurb: 'Про втому, якої не видно збоку, — коли сил немає, а робити треба.',
+  promise: 'За 7 днів ти чесно скажеш англійською, що втомився, — і попросиш про відпочинок або допомогу.',
+  days: [
+    { day: 1, title: 'Назвати втому вголос',        subtitle: 'Три фрази без «але»',          ref: 'Від Матвія 11:28',   mode: 'shadowing', status: 'ready',
+      blurb: 'Три короткі фрази за диктором. Нічого вигадувати не треба.' },
+    { day: 2, title: 'На що не вистачає сил',       subtitle: 'Твій звичайний день',          ref: 'Від Марка 6:31',     mode: 'template',  status: 'ready',
+      blurb: 'Власне речення з рамки: я так втомився, що не можу… і навіть немає часу…' },
+    { day: 3, title: 'Що виснажує тебе зараз',      subtitle: 'Перше власне запитання',       ref: 'Псалом 6:7',         mode: 'open',      status: 'ready',
+      blurb: 'Перша відкрита відповідь своїми словами. Звідси рахується прогрес.' },
+    { day: 4, title: 'День, коли сил не лишилося',  subtitle: 'Одна сцена з минулого',        ref: 'Від Івана 4:6',      mode: 'open',      status: 'ready',
+      blurb: 'Один важкий день, розказаний у минулому часі. Без доброго кінця.' },
+    { day: 5, title: 'Одна маленька річ',           subtitle: 'Що зробиш цього тижня',        ref: 'Від Марка 6:32–33',  mode: 'open',      status: 'ready',
+      blurb: 'Одна конкретна річ для відпочинку — і те, що може їй завадити.' },
+    { day: 6, title: 'Попросити про допомогу',      subtitle: 'Сказати це іншому',            ref: 'Вихід 18:17–18',     mode: 'open',      status: 'ready',
+      blurb: 'Адресат — не ти. Конкретна людина, яку ти просиш.' },
+    { day: 7, title: 'Що змінилося за тиждень',     subtitle: 'День результату',              ref: 'Буття 2:2–3',        mode: 'monologue', status: 'ready',
+      blurb: 'Півтори хвилини монологу і порівняння з днем 3. Втома могла й лишитися.' },
+  ],
+};
+
+export const ROUTES = [ROUTE_FEAR, ROUTE_ALONE, ROUTE_COMPARE, ROUTE_JOY, ROUTE_WORK, ROUTE_FORGIVE, ROUTE_TIRED];
 export const DEFAULT_ROUTE_ID = ROUTE_FEAR.id;
 
 export function getRoute(id) {

@@ -172,3 +172,26 @@ test('конструкція не зараховується, якщо в сир
   assert.ok(detectTargets(fixed, L3.targets).includes('worried'),
     'у виправленому тексті конструкція є — але зараховувати треба не його');
 });
+
+test('«I can’t remember the last time» лишається в теперішньому часі', async () => {
+  // «last time» у реченні — ще не минулий час. У сталій конструкції
+  // «I can't remember the last time I slept» людина не пам'ятає ЗАРАЗ,
+  // і розбір за правилами перетворював її на «I couldn't remember» —
+  // тобто ламав саме ту конструкцію, якої вчить день 3 маршруту
+  // «Коли сил немає». Знайшов це тест «розбір не ламає конструкцію».
+  const { createMockLlm } = await import('../src/providers/mock.js');
+  const llm = createMockLlm({ thinkMs: 0, jitterMs: 0 });
+
+  const kept = await llm.analyze({
+    transcript: 'These days I work two jobs. I can’t remember the last time I slept eight hours.',
+    targets: [],
+  });
+  assert.ok(/can(?:'|’)t remember the last time/i.test(kept.improved), kept.improved);
+
+  // І навпаки: там, де минуле справді названо, правило має лишитися.
+  const fixed = await llm.analyze({
+    transcript: 'Before this week I can’t say it out loud.',
+    targets: [],
+  });
+  assert.ok(/couldn(?:'|’)t say/i.test(fixed.improved), fixed.improved);
+});
