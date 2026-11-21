@@ -1302,6 +1302,54 @@ try {
   const d7 = await b.eval(text());
   check('д7/м7: запис дає півтори хвилини, як і обіцяно', has(d7, '1:30'), d7.slice(0, 200));
 
+  /* ═══════════════════════════════════════════
+     ВОСЬМИЙ МАРШРУТ — «Чекати й не знати» (wait-7)
+     Найобережніша тема застосунку: поряд війна, зниклі й документи.
+     Перевіряємо те саме, що й у сьомій, плюс уривок дня 6 — саме він
+     був заблокований до звірки Йова 2:13.
+     ═══════════════════════════════════════════ */
+  await b.goto(URL_BASE); await wait(600);
+  await b.eval(`localStorage.clear(); const s = window.__SIA__.state;
+    s.onboarded = true; s.mode = 'open'; s.activeRoute = 'wait-7'; s.unlockAll = true;
+    window.__SIA__.go('#/route'); true`);
+  await wait(500);
+  check('м8: тема відкрилася', await b.eval(`window.__SIA__.state.activeRoute === 'wait-7'`));
+  const r8txt = await b.eval(text());
+  check('м8: власна обіцянка теми', has(r8txt, 'підтримаєш того, хто теж чекає'));
+  sweepStray('м8 / домашній', r8txt);
+
+  // День 2 — рамка з власними id слотів (what/where).
+  await b.eval(`window.__SIA__.go('#/lesson/2')`); await wait(500);
+  for (const label of ['Почати', 'Далі', 'Тепер англійською', 'Далі', 'Далі', 'Далі']) {
+    await b.eval(clickText(label)); await wait(250);
+  }
+  check('д2/м8: екран рамки', has(await b.eval(text()), 'Збери'));
+  await b.eval(clickText('news from home', '.chip')); await wait(250);
+  await b.eval(clickText('my phone', '.chip')); await wait(250);
+  check('д2/м8: речення зібралося',
+    has(await b.eval(text()), 'I’m waiting for news from home, and I keep checking my phone.'));
+
+  // День 6 — уривок, який був заблокований до звірки.
+  await b.eval(`window.__SIA__.go('#/lesson/6')`); await wait(500);
+  await b.eval(clickText('Почати')); await wait(250);
+  await b.eval(clickText('Далі')); await wait(250);
+  const d6w = await b.eval(text());
+  check('д6/м8: Йов 2:13 на екрані', has(d6w, 'сім день та сім ночей'));
+  check('д6/м8: уривок позначено як звірений', !has(d6w, 'не звірено') && !has(d6w, 'needs-verification'));
+  await b.eval(clickText('Тепер англійською')); await wait(250);
+  await b.eval(clickText('Далі')); await wait(250);
+  check('д6/м8: застереження проти «все буде добре» показане',
+    has(await b.eval(text()), 'все буде добре'));
+
+  // День 7 — монолог, півтори хвилини.
+  await b.eval(`window.__SIA__.go('#/lesson/7')`); await wait(500);
+  for (const label of ['Почати', 'Далі', 'Тепер англійською', 'Далі', 'Далі', 'Далі',
+                       'Я готовий відповідати', 'Згоден, далі']) {
+    await b.eval(clickText(label)); await wait(250);
+  }
+  check('д7/м8: запис дає півтори хвилини, як і обіцяно',
+    has(await b.eval(text()), '1:30'));
+
   /* ═══════════ Підсумок ═══════════ */
   const FONT_NOISE = /fonts\.(googleapis|gstatic)\.com|ERR_TUNNEL_CONNECTION_FAILED|favicon/i;
   const errs = b.logs.filter(l => l.level === 'error' && !FONT_NOISE.test(l.text));

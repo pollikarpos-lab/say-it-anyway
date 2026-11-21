@@ -155,7 +155,31 @@ export const ROUTE_TIRED = {
   ],
 };
 
-export const ROUTES = [ROUTE_FEAR, ROUTE_ALONE, ROUTE_COMPARE, ROUTE_JOY, ROUTE_WORK, ROUTE_FORGIVE, ROUTE_TIRED];
+export const ROUTE_WAIT = {
+  id: 'wait-7',
+  title: 'Чекати й не знати',
+  titleEn: 'Still Waiting',
+  blurb: 'Про очікування без відповіді — документи, новини, мовчання.',
+  promise: 'За 7 днів ти чесно скажеш англійською, на що чекаєш і як тобі з цим, — і підтримаєш того, хто теж чекає.',
+  days: [
+    { day: 1, title: 'Сказати, що ти чекаєш',      subtitle: 'Три фрази без обіцянок',       ref: 'Псалом 130:5',       mode: 'shadowing', status: 'ready',
+      blurb: 'Три короткі фрази за диктором. Нічого вигадувати не треба.' },
+    { day: 2, title: 'Знову й знову перевіряти',   subtitle: 'Телефон, пошта, новини',       ref: 'Буття 8:8–9',        mode: 'template',  status: 'ready',
+      blurb: 'Власне речення з рамки: я чекаю на… і весь час перевіряю…' },
+    { day: 3, title: 'Як довго ще?',               subtitle: 'Перше власне запитання',       ref: 'Псалом 13:2–3',      mode: 'open',      status: 'ready',
+      blurb: 'Перша відкрита відповідь своїми словами. Звідси рахується прогрес.' },
+    { day: 4, title: 'Коли про тебе забули',       subtitle: 'Одна сцена з минулого',        ref: 'Буття 40:23',        mode: 'open',      status: 'ready',
+      blurb: 'Давнє очікування, розказане в минулому часі. Без доброго кінця.' },
+    { day: 5, title: 'Спробувати знову',           subtitle: 'Одна дія, поки чекаєш',        ref: 'Буття 8:10',         mode: 'open',      status: 'ready',
+      blurb: 'Одна річ цього тижня — щоб не лише чекати.' },
+    { day: 6, title: 'Бути поруч',                 subtitle: 'Сказати це іншому',            ref: 'Йов 2:13',           mode: 'open',      status: 'ready',
+      blurb: 'Адресат — той, хто теж чекає. Без порад і без «усе буде добре».' },
+    { day: 7, title: 'Я все ще чекаю',             subtitle: 'День результату',              ref: 'Псалом 130:6',       mode: 'monologue', status: 'ready',
+      blurb: 'Півтори хвилини монологу і порівняння з днем 3. Відповіді може й не бути.' },
+  ],
+};
+
+export const ROUTES = [ROUTE_FEAR, ROUTE_ALONE, ROUTE_COMPARE, ROUTE_JOY, ROUTE_WORK, ROUTE_FORGIVE, ROUTE_TIRED, ROUTE_WAIT];
 export const DEFAULT_ROUTE_ID = ROUTE_FEAR.id;
 
 export function getRoute(id) {

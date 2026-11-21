@@ -176,3 +176,39 @@ test('A6: зависання назовні стає зрозумілою від
     assert.equal((await res.json()).error, 'llm_timeout');
   } finally { globalThis.fetch = real; console.error = quiet; }
 });
+
+/* ── Тема «Чекати й не знати» та кризовий фільтр ──────────────────────
+   Ця тема приводить у застосунок розмову про війну, зниклих і документи.
+   Фільтр писався проти самоушкодження, і тут він має дві нагоди помилитися
+   в обидва боки: не спрацювати там, де треба, і спрацювати там, де
+   людина просто чекає новин. Друге гірше за перше в щоденному вжитку:
+   людина замість розбору дістане екран допомоги й вирішить, що
+   застосунок її не зрозумів.                                            */
+
+test('чекати новин про рідних — це не криза, і розбір мусить відбутися', async () => {
+  const { detectCrisis } = await import('../src/lib/safety.js');
+  const ordinary = [
+    'I’m waiting for news about my brother. He is in the army and I don’t know where he is.',
+    'I’ve been waiting for my work permit for seven months. The worst part is not knowing.',
+    'Nobody told me anything about my case. In the end I went there myself.',
+    'My mother is still in Ukraine and I check the news every hour.',
+    'I’m here if you need to talk, even late at night.',
+    'I still don’t know when it will happen. For now, I’m still waiting.',
+  ];
+  for (const t of ordinary) {
+    assert.equal(detectCrisis(t).crisis, false, `хибне спрацювання на: ${t}`);
+  }
+});
+
+test('у тій самій темі справжня криза фільтр проходить', async () => {
+  const { detectCrisis } = await import('../src/lib/safety.js');
+  const real = [
+    'I’ve been waiting for two years and I want to die.',
+    'Nobody told me anything and I don’t want to live anymore. I think about killing myself.',
+    'Я чекаю вже рік і не хочу більше жити.',
+    'I am afraid for my life here.',
+  ];
+  for (const t of real) {
+    assert.equal(detectCrisis(t).crisis, true, `пропущено кризу в: ${t}`);
+  }
+});
