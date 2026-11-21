@@ -1237,6 +1237,32 @@ try {
   const swReg = await b.eval(`navigator.serviceWorker.getRegistrations().then(r=>r.length)`);
   check('service worker зареєстровано', swReg > 0, `реєстрацій: ${swReg}`);
 
+  /* ═══════════ A7: яка версія працює ═══════════ */
+  const liveVer = await b.eval(`fetch('./version.json',{cache:'no-store'}).then(r=>r.ok?r.text():null)`);
+  check('version.json віддається сервером', !!liveVer && liveVer.includes('stamp'), String(liveVer).slice(0, 80));
+  const stamp = liveVer ? JSON.parse(liveVer).stamp : null;
+  check('застосунок знає свою версію',
+    await b.eval(`!!(window.__SIA_BUILD__ && window.__SIA_BUILD__.stamp)`));
+  check('версія в застосунку та сама, що й на сервері',
+    await b.eval(`window.__SIA_BUILD__.stamp === ${JSON.stringify(stamp)}`));
+  const swCache = await b.eval(`fetch('./sw.js').then(r=>r.text()).then(t=>(t.match(/const CACHE = '([^']*)'/)||[])[1]||'')`);
+  check('ім\u2019я кешу service worker несе ту саму версію',
+    swCache === 'sia-' + stamp, `${swCache} проти sia-${stamp}`);
+
+  // Сюди ми приходимо після очищення localStorage, тож без онбордингу
+  // екран налаштувань просто не відкриється — показався б лендинг.
+  await b.eval(`const s = window.__SIA__.state; s.onboarded = true; s.mode = 'open';
+    window.__SIA__.go('#/settings'); true`);
+  await wait(500);
+  const verTxt = await b.eval(text());
+  check('у налаштуваннях видно версію', has(verTxt, 'Версія застосунку') && has(verTxt, stamp.split('+')[1]),
+    verTxt.slice(0, 120));
+  // Кнопка мусить сказати правду про стан, а не мовчки заспокоїти.
+  await b.eval(clickText('Перевірити, чи є новіша версія')); await wait(900);
+  check('перевірка версії каже, що копія остання',
+    has(await b.eval(text()), 'У тебе остання версія'));
+  await b.shot(SHOTS + '96-version.png', { full: true });
+
   /* ═══════════════════════════════════════════
      СЬОМИЙ МАРШРУТ — «Коли сил немає» (tired-7)
      Коротка перевірка найновішої теми, і стоїть вона в самому кінці

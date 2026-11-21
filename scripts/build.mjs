@@ -12,10 +12,50 @@
 import { readFileSync, writeFileSync, mkdirSync, cpSync, rmSync, existsSync } from 'node:fs';
 import { dirname, resolve, relative, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const DIST = join(ROOT, 'dist');
+// SIA_DIST дозволяє зібрати в інший каталог. Потрібно тесту, який збирає
+// двічі й порівнює результат побайтово.
+const DIST = process.env.SIA_DIST ? resolve(process.env.SIA_DIST) : join(ROOT, 'dist');
 const ENTRY = 'src/app/app.js';
+
+/* ---------- 0. одна версія на всю збірку ---------- */
+//
+// A7. Раніше ім'я кешу містило Date.now(), тож дві збірки з того самого
+// коду давали різні файли, а визначити, який саме код зараз у продакшені,
+// було неможливо взагалі: у підвалі стояло жорстко вписане «v0.5», хоча
+// package.json давно показував іншу версію.
+//
+// Тепер збірка підписується комітом. Той самий коміт → той самий dist
+// побайтово. Це перевіряє tests/build.test.js.
+
+function gitSha() {
+  // У Workers Builds каталогу .git може не бути — тоді беремо змінну
+  // середовища, яку дає сам CI.
+  const fromEnv = process.env.SIA_BUILD_SHA || process.env.WORKERS_CI_COMMIT_SHA
+    || process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA;
+  if (fromEnv) return { sha: String(fromEnv).slice(0, 10), dirty: false, from: 'env' };
+  try {
+    const sha = execFileSync('git', ['rev-parse', '--short=10', 'HEAD'],
+      { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const status = execFileSync('git', ['status', '--porcelain'],
+      { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return { sha, dirty: status.length > 0, from: 'git' };
+  } catch {
+    return { sha: 'nogit', dirty: false, from: 'none' };
+  }
+}
+
+const PKG = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+const GIT = gitSha();
+// Позначка «+dirty» навмисна: збірка з незакомічених змін не відтворюється
+// ніким, і це має бути видно на екрані, а не здогадуватися.
+const BUILD = {
+  version: PKG.version,
+  sha: GIT.sha + (GIT.dirty ? '+dirty' : ''),
+  stamp: `${PKG.version}+${GIT.sha}${GIT.dirty ? '+dirty' : ''}`,
+};
 
 /* ---------- 1. простий статичний білд ---------- */
 rmSync(DIST, { recursive: true, force: true });
@@ -28,17 +68,29 @@ for (const f of ['index.html', 'config.js']) cpSync(join(ROOT, f), join(DIST, f)
 // затуляла нову близько години 18.09.2026. Нове ім'я кешу означає, що
 // activate-обробник вимете все попереднє.
 {
-  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-  const stamp = `${pkg.version}-${Date.now().toString(36)}`;
   const sw = readFileSync(join(ROOT, 'sw.js'), 'utf8')
-    .replace(/const CACHE = '[^']*';/, `const CACHE = 'sia-${stamp}';`);
-  if (!sw.includes(`sia-${stamp}`)) {
+    .replace(/const CACHE = '[^']*';/, `const CACHE = 'sia-${BUILD.stamp}';`);
+  if (!sw.includes(`sia-${BUILD.stamp}`)) {
     console.error('ПОМИЛКА: не вдалося проштампувати версію в sw.js — рядок CACHE не знайдено.');
     process.exit(1);
   }
   writeFileSync(join(DIST, 'sw.js'), sw);
-  console.log(`sw.js            — кеш sia-${stamp}`);
+  console.log(`sw.js            — кеш sia-${BUILD.stamp}`);
 }
+
+// Версія, яку можна прочитати ззовні, не відкриваючи застосунок:
+//   curl https://<домен>/version.json
+// Саме цим перевіряється, що в продакшені той коміт, який ми думаємо.
+writeFileSync(join(DIST, 'version.json'), JSON.stringify(BUILD, null, 2) + '\n');
+
+// І та сама версія всередині застосунку — одним джерелом для підвалу,
+// екрана налаштувань і перевірки оновлення.
+{
+  const cfg = readFileSync(join(DIST, 'config.js'), 'utf8');
+  writeFileSync(join(DIST, 'config.js'),
+    cfg + `\nwindow.__SIA_BUILD__ = ${JSON.stringify(BUILD)};\n`);
+}
+console.log(`version.json     — ${BUILD.stamp}`);
 cpSync(join(ROOT, 'src'), join(DIST, 'src'), { recursive: true });
 cpSync(join(ROOT, 'public'), join(DIST, 'public'), { recursive: true });
 
@@ -137,6 +189,7 @@ ${css}
 <div id="root"></div>
 <script>
 window.__SIA_CONFIG__ = { providerMode: 'mock', apiBaseUrl: '', build: 'artifact-preview', embedded: true };
+window.__SIA_BUILD__ = ${JSON.stringify(BUILD)};
 </script>
 <script>
 ${bundle}

@@ -4,6 +4,7 @@ import { MODES } from './onboarding.js';
 import { track, readLog } from '../lib/analytics.js';
 import { storageAvailable } from '../lib/storage.js';
 import { hasPass } from '../lib/pass.js';
+import { buildInfo, buildLabel, isDirty, compareBuilds, fetchLiveBuild, forceRefresh } from '../lib/build.js';
 
 export function PrivacyScreen({ onBack, standalone, providerMode }) {
   const live = providerMode === 'http';
@@ -142,6 +143,9 @@ export function SettingsScreen({ state, onBack, onChangeMode, onDeleteRecording,
       h('button.btn.btn--danger', { type: 'button', onclick: confirmWipe }, 'Видалити всі мої дані'),
       h('p.caption', { style: { marginTop: '12px' } },
         '«Почати спочатку» скидає прогрес, але лишає вибраний режим. «Видалити всі дані» стирає геть усе, включно з журналом подій.'),
+
+      h('hr.hr'),
+      versionBlock(),
       siteFoot(),
     )),
   );
@@ -199,5 +203,56 @@ export function ProgressScreen({ state, onBack, providerMode }) {
         ? 'Розпізнавання голосу й мовний розбір роблять моделі OpenAI. Якщо зв\u2019язку немає або AI тимчасово вимкнений, урок усе одно доходить до кінця — перевіряє набір простих правил у телефоні, і на екрані це підписано.'
         : 'Зараз працює демо-режим: розпізнавання показує заздалегідь написаний текст, а розбір іде на списку простих правил і ловить не кожну помилку. На екранах, де це має значення, застосунок каже про це прямо.'),
     )),
+  );
+}
+
+/* ---------------- Яка версія працює (A7) ----------------
+ *
+ * Навіщо це на екрані. Тестувальник, який повідомляє про помилку, має
+ * могти назвати версію; інакше ми шукаємо в коді, якого в нього немає.
+ * І друге: застосунок — PWA, тож стара оболонка здатна пережити
+ * викочування нової. Кнопка нижче порівнює те, що в браузері, з тим,
+ * що лежить на сервері, і каже чесно одну з трьох речей — збігається,
+ * застаріло, або «порівняти нема з чим».
+ */
+function versionBlock() {
+  const info = buildInfo();
+  const line = h('p.tiny', { style: { marginBottom: '8px' } },
+    h('b', 'Версія: '), buildLabel(info),
+    isDirty(info) ? ' — збірка з незакомічених змін' : '');
+
+  const verdict = h('p.caption', { style: { marginTop: '8px', marginBottom: 0 } }, '');
+  const refresh = h('button.btn.btn--ghost.btn--center',
+    { type: 'button', hidden: true, style: { marginTop: '10px' } },
+    'Оновити до останньої версії');
+  refresh.onclick = () => { refresh.disabled = true; forceRefresh(); };
+
+  const btn = h('button.btn.btn--ghost.btn--center', { type: 'button' },
+    'Перевірити, чи є новіша версія');
+  btn.onclick = async () => {
+    btn.disabled = true;
+    verdict.textContent = 'Перевіряю…';
+    const live = await fetchLiveBuild();
+    btn.disabled = false;
+    switch (compareBuilds(info, live)) {
+      case 'same':
+        verdict.textContent = 'У тебе остання версія.';
+        break;
+      case 'stale':
+        verdict.textContent = `На сервері вже ${buildLabel(live)}. У браузері лишилася стара копія.`;
+        refresh.hidden = false;
+        break;
+      default:
+        // Саме так, а не «все гаразд»: ми справді не знаємо.
+        verdict.textContent = 'Перевірити не вдалося: немає зв\u2019язку або застосунок запущено з коду, без збірки.';
+    }
+  };
+
+  return h('div',
+    h('h3', 'Версія застосунку'),
+    line,
+    btn,
+    refresh,
+    verdict,
   );
 }

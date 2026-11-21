@@ -1,4 +1,5 @@
 import { h, icon, addKids } from '../lib/dom.js';
+import { buildInfo, buildLabel } from '../lib/build.js';
 
 export function topbar({ onBack, title, right } = {}) {
   return h('header.topbar',
@@ -229,8 +230,11 @@ export function mockBadge(text) {
 }
 
 export function siteFoot() {
+  // Версія береться зі збірки. Раніше тут стояло жорстко вписане «v0.5»,
+  // і воно лишалося на екрані ще десять версій поспіль — людина, яка
+  // повідомляла про помилку, називала неіснуючу версію.
   return h('.site-foot',
     h('span', 'Маленький крок. Своїм голосом.'),
-    h('span', 'Say It Anyway · v0.5'),
+    h('span', 'Say It Anyway · ' + buildLabel(buildInfo())),
   );
 }
