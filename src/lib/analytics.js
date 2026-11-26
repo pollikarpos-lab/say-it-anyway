@@ -20,6 +20,7 @@ export const EVENTS = [
   'app_install_prompt_shown','app_installed','recording_deleted','user_data_deleted',
   'crisis_screen_shown','text_fallback_used','analysis_failed','route_chosen','route_peeked',
   'recording_too_quiet','speech_rate_changed','lesson_resumed',
+  'words_opened','words_review_started',
 ];
 
 const KEY = 'sia.events';

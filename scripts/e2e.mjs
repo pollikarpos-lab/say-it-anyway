@@ -136,6 +136,10 @@ try {
   check('герой показує механіку парою карток',
     await b.eval(`!!document.querySelector('.hero-art .thought--original') && !!document.querySelector('.hero-art .thought--improved')`));
   check('є блок «як це працює» 01–03', has(land, 'Зупинися на хвилину'));
+  // Головна перевага проти конкурентів названа на першому екрані,
+  // а не схована в третьому пункті списку.
+  check('на першому екрані сказано, що пояснення українською',
+    has(land, 'Усі пояснення — українською'));
   check('немає горизонтального скролу (лендинг)',
     await b.eval('document.documentElement.scrollWidth <= window.innerWidth + 1'));
   await b.shot(SHOTS + '01-landing.png', { full: true });
@@ -1375,6 +1379,72 @@ try {
   }
   check('д7/м8: запис дає півтори хвилини, як і обіцяно',
     has(await b.eval(text()), '1:30'));
+
+  /* ═══════════════════════════════════════════
+     ТВОЇ СЛОВА — те, що в людини вже назбиралося
+     Найнебезпечніше тут — приписати людині сказане. Перевіряємо саме
+     це: конструкція, яку розбір знайшов у відповіді, позначена «ти це
+     сказав», а дві інші — ні, хоча їх так само показували.
+     ═══════════════════════════════════════════ */
+  {
+    const t1 = getLesson(1, 'fear-7').targets;
+    const saidId = t1[0].id;
+    await b.goto(URL_BASE); await wait(600);
+    await b.eval(`localStorage.clear(); const s = window.__SIA__.state;
+      s.onboarded = true; s.mode = 'christian'; s.activeRoute = 'fear-7';
+      s.completedDays = [1];
+      s.lessons = { '1': { completed: true, speechMs: 21000, usedTargets: [${JSON.stringify(saidId)}] } };
+      s.savedPhrases = [{ id: 'p1', text: 'I am scared but I am doing it anyway', day: 1, at: Date.now() }];
+      // localStorage.clear() не чистить стан у пам'яті, а в ньому лежить
+      // прогрес попередніх секцій прогону. Без цього рядка числа на
+      // екрані правдиві, але не ті, які перевіряє тест.
+      s.byRoute = {};
+      window.__SIA__.go('#/route'); window.__SIA__.render(); true`);
+    await waitFor(`document.getElementById('root').innerText.includes('день пройдено')`,
+      { label: 'числа на головній' });
+    const home = await b.eval(text());
+    check('головна: три числа видно', has(home, 'день пройдено') && has(home, 'говорив англійською') && has(home, 'своя фраза'),
+      home.slice(0, 200));
+    check('головна: секунди мовлення, а не мілісекунди', has(home, '21 с'));
+    // «Ще 7 теми» прожило доти, доки тем було три.
+    check('головна: число й форма слова збігаються', has(home, 'Ще 7 тем,') && !has(home, 'Ще 7 теми'));
+    check('головна: немає горизонтального скролу',
+      await b.eval('document.documentElement.scrollWidth <= window.innerWidth + 1'));
+    sweepStray('твої слова / головна', home);
+    await b.shot(SHOTS + '97-home-numbers.png', { full: false });
+
+    check('кнопка «Твої слова» відкриває екран', await b.eval(clickText('Твої слова')));
+    await wait(500);
+    const wtxt = await b.eval(text());
+    check('твої слова: екран відкрився', has(wtxt, 'Твої слова') && has(wtxt, 'вжив у своїй відповіді'));
+    check('твої слова: сказане позначене', has(wtxt, 'ти це сказав'));
+    check('твої слова: несказане НЕ видається за сказане',
+      has(wtxt, 'показували, але ти цього не сказав'));
+    check('твої слова: рівно одна позначка «сказав» на три конструкції',
+      (wtxt.match(/ти це сказав/g) || []).length === 1,
+      String((wtxt.match(/ти це сказав/g) || []).length));
+    check('твої слова: власне речення людини показане',
+      has(wtxt, 'I am scared but I am doing it anyway'));
+    check('твої слова: власні речення не перекладаються',
+      has(wtxt, 'Ми їх не перекладаємо'));
+    sweepStray('твої слова / список', wtxt);
+    await b.shot(SHOTS + '98-words.png', { full: true });
+
+    check('повторення відкривається', await b.eval(clickText('Повторити')));
+    await waitFor(`document.getElementById('root').innerText.includes('Показати переклад')`,
+      { label: 'колода' });
+    const deck1 = await b.eval(text());
+    check('колода: лічильник є', has(deck1, '1 з 3'), deck1.slice(0, 120));
+    check('колода: переклад спершу прихований', !has(deck1, 'Мені страшно'));
+    await b.eval(clickText('Показати переклад')); await wait(350);
+    const deck2 = await b.eval(text());
+    check('колода: переклад з уроку, а не вигаданий', has(deck2, 'Мені страшно'));
+    sweepStray('твої слова / колода', deck2);
+    await b.eval(clickText('Далі'));
+    await waitFor(`document.getElementById('root').innerText.includes('2 з 3')`, { label: 'друга картка' });
+    check('колода: йде далі', has(await b.eval(text()), '2 з 3'));
+    await b.shot(SHOTS + '99-words-deck.png', { full: false });
+  }
 
   /* ═══════════ Підсумок ═══════════ */
   const FONT_NOISE = /fonts\.(googleapis|gstatic)\.com|ERR_TUNNEL_CONNECTION_FAILED|favicon/i;

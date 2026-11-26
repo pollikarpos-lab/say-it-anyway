@@ -2,9 +2,11 @@ import { h, icon } from '../lib/dom.js';
 import { getRoute, ROUTES } from '../content/routes.js';
 import { isDayUnlocked, builtDays, routeComplete } from '../content/lessons.js';
 import { siteFoot, primaryBtn } from '../app/ui.js';
+import { progressNumbers, wordsSummary } from '../lib/words.js';
+import { plural, countOf } from '../lib/plural.js';
 import { track } from '../lib/analytics.js';
 
-export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onSwitchRoute, draft, onResumeDraft, onDropDraft }) {
+export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onWords, onSwitchRoute, draft, onResumeDraft, onDropDraft }) {
   const routeId = state.activeRoute || 'fear-7';
   const ROUTE = getRoute(routeId);
   const BUILT = builtDays(routeId);
@@ -15,6 +17,16 @@ export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onSwitch
   const greet = state.name ? `Вітаю, ${state.name}` : 'Вітаю';
   const finished = routeComplete(state.completedDays || [], routeId);
   const totalMs = Object.values(state.lessons || {}).reduce((a, l) => a + (l.speechMs || 0), 0);
+
+  // Три числа, які видно щодня. Беруться з усіх маршрутів разом: тиждень,
+  // пройдений місяць тому в іншій темі, нікуди не подівся.
+  //
+  // Чому саме ці три й жодного четвертого. Дні — проста правда. Секунди
+  // мовлення — єдиний чесний доказ, що говорити стало легше. Свої фрази —
+  // те, що лишилося після тижня. Балів, відсотків і рівнів тут немає:
+  // вони прибрані з продукту свідомо, і цей екран їх не повертає.
+  const nums = progressNumbers(state);
+  const words = wordsSummary(state);
 
   return h('.screen',
     h('header.topbar',
@@ -51,6 +63,21 @@ export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onSwitch
         primaryBtn(`Продовжити день ${draft.day}`, onResumeDraft, { arrow: '→' }),
         h('button.btn.btn--quiet', { type: 'button', onclick: onDropDraft },
           'Почати цей день заново'),
+      ) : null,
+
+      // Числа показуємо лише тому, кому є що показати: три нулі першого
+      // дня — це не мотивація, а докір.
+      nums.days > 0 ? h('div', { style: { marginBottom: '22px' } },
+        h('.metric-row',
+          h('.metric', h('b', String(nums.days)), h('span', nums.days === 1 ? 'день пройдено' : 'днів пройдено')),
+          h('.metric', h('b', fmtSpoken(nums.seconds)), h('span', 'говорив англійською')),
+          h('.metric', h('b', String(nums.phrases)), h('span', nums.phrases === 1 ? 'своя фраза' : 'своїх фраз')),
+        ),
+        words.total ? h('button.btn.btn--ghost.btn--center', {
+          type: 'button', onclick: onWords, style: { marginTop: '10px' },
+        }, words.used
+          ? `Твої слова — ${words.used} з ${words.total} ти вже сказав`
+          : `Твої слова — ${countOf(words.total, 'конструкція', 'конструкції', 'конструкцій')}`) : null,
       ) : null,
 
       finished ? h('.trophy', { style: { marginBottom: '22px' } },
@@ -96,7 +123,7 @@ export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onSwitch
       !finished && ROUTES.length > 1 ? h('div', { style: { marginTop: '26px', marginBottom: '6px' } },
         h('p.eyebrow', 'Що далі'),
         h('p.tiny', { style: { marginBottom: '12px' } },
-          `Ще ${ROUTES.length - 1} теми, по сім днів кожна. Вони відкриються, коли ти пройдеш цю — по одній за раз.`),
+          `Ще ${countOf(ROUTES.length - 1, 'тема', 'теми', 'тем')}, по сім днів кожна. Вони відкриються, коли ти пройдеш цю — по одній за раз.`),
         ...ROUTES.filter(r => r.id !== routeId).map(r => h('details.peek', {
           ontoggle: (e) => { if (e.target.open) track('route_peeked', { route: r.id }); },
         },
@@ -151,7 +178,17 @@ export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onSwitch
       ),
 
       h('button.btn.btn--ghost.btn--center', { type: 'button', onclick: onProgress, style: { marginTop: '4px' } }, 'Мій прогрес'),
+      h('button.btn.btn--quiet', { type: 'button', onclick: onWords }, 'Твої слова'),
       siteFoot(),
     )),
   );
+}
+
+/** «2 хв 15 с» для довгого, «45 с» для короткого. Без дробів. */
+function fmtSpoken(seconds) {
+  const s = Math.max(0, Math.round(seconds || 0));
+  if (s < 60) return `${s} с`;
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return r ? `${m} хв ${r} с` : `${m} хв`;
 }

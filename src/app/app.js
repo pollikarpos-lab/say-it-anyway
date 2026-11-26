@@ -21,6 +21,7 @@ import { RouteScreen } from '../screens/route-home.js';
 import { LessonScreen, stepsOf, splitSentences } from '../screens/lesson.js';
 import { CrisisScreen } from '../screens/crisis.js';
 import { SettingsScreen, PrivacyScreen, ProgressScreen } from '../screens/settings.js';
+import { WordsScreen } from '../screens/words.js';
 import { getLesson, isDayUnlocked, nextDay, builtDays, routeComplete } from '../content/lessons.js';
 import { ROUTES, getRoute, DEFAULT_ROUTE_ID, nextRouteAfter } from '../content/routes.js';
 
@@ -165,7 +166,7 @@ function render() {
   const [, route, param] = hash.split('/');
 
   // Захист: не пускати в урок без онбордингу
-  if ((route === 'lesson' || route === 'route' || route === 'progress' || route === 'settings') && !state.onboarded) {
+  if ((route === 'lesson' || route === 'route' || route === 'progress' || route === 'words' || route === 'settings') && !state.onboarded) {
     return go('#/');
   }
 
@@ -235,6 +236,10 @@ function render() {
 
     case 'progress':
       return mount(root, ProgressScreen({ state, providerMode: providers.mode, onBack: () => go('#/route') }));
+
+    case 'words':
+      track('words_opened', {});
+      return mount(root, WordsScreen({ state, tts: providers.tts, onBack: () => go('#/route') }));
 
     case 'settings':
       return mount(root, SettingsScreen({
@@ -317,6 +322,7 @@ function routeHome() {
     onDropDraft: () => { clearDraft(); render(); },
     onSettings: () => go('#/settings'),
     onProgress: () => go('#/progress'),
+    onWords: () => go('#/words'),
   });
 }
 
