@@ -955,18 +955,55 @@ export function createMockLlm({ thinkMs = 700, jitterMs = 600 } = {}) {
 // Тому за замовчуванням повільніше, а сам вибір віддано людині.
 export const DEFAULT_TTS_RATE = 0.8;
 
+/**
+ * Який голос читає англійською.
+ *
+ * ЗВІДКИ ЦЕ ВЗЯЛОСЯ. 01.12.2026 тестувальниця сказала, що диктор
+ * «говорить у ніс». На її айфоні — так, на іншому телефоні — ні.
+ * Причина: раніше бралася ПЕРША-ЛІПША англійська з того, що є в
+ * системі, а в списку iOS і macOS перед нормальними голосами стоять
+ * старі жартівливі — Bahh, Trinoids, Zarvox, Bubbles. Саме їх людина
+ * і чула. Голос — це те, за чим вона повторює, тож випадковий голос
+ * псує головну вправу продукту.
+ *
+ * Тепер порядок явний, а жартівливі не беруться ніколи: краще віддати
+ * вибір системі (null), ніж свідомо підсунути Zarvox.
+ */
+
+/** Жартівливі й застарілі голоси Apple. Жоден із них не вчить вимови. */
+const JOKE_VOICES = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|kathy|ralph|princess|deranged|hysterical|bruce|agnes|victoria)\b/i;
+
+/** Голоси, які справді звучать як людина. Порядок = порядок переваги. */
+const GOOD_VOICES = [
+  /natural/i, /premium/i, /enhanced/i,
+  /google\s+us\s+english/i, /google\s+uk\s+english/i,
+  /\bava\b/i, /\bsamantha\b/i, /\ballison\b/i, /\bsusan\b/i,
+  /\bnicky\b/i, /\baaron\b/i, /\bkaren\b/i, /\bdaniel\b/i,
+  /\bserena\b/i, /\bmoira\b/i, /\btessa\b/i, /\bfiona\b/i,
+];
+
+const isEnglish = (v) => /^en\b|^en[-_]/i.test(String((v && v.lang) || ''));
+const isJoke = (v) => JOKE_VOICES.test(String((v && v.name) || ''));
+
+export function chooseVoice(voices) {
+  const list = (Array.isArray(voices) ? voices : []).filter(v => v && isEnglish(v) && !isJoke(v));
+  if (list.length === 0) return null;
+  const us = list.filter(v => /^en[-_]US/i.test(v.lang));
+  for (const re of GOOD_VOICES) {
+    const hit = us.find(v => re.test(v.name)) || list.find(v => re.test(v.name));
+    if (hit) return hit;
+  }
+  return us[0] || list[0];
+}
+
 export function createBrowserTts({ rate = DEFAULT_TTS_RATE } = {}) {
   let current = null;
   let userRate = rate;
   const ok = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
   function pickVoice() {
-    try {
-      const vs = window.speechSynthesis.getVoices() || [];
-      return vs.find(v => /^en[-_]US/i.test(v.lang) && /natural|premium|enhanced|samantha|ava/i.test(v.name))
-          || vs.find(v => /^en[-_]US/i.test(v.lang))
-          || vs.find(v => /^en/i.test(v.lang)) || null;
-    } catch { return null; }
+    try { return chooseVoice(window.speechSynthesis.getVoices() || []); }
+    catch { return null; }
   }
 
   const api = {
@@ -986,8 +1023,11 @@ export function createBrowserTts({ rate = DEFAULT_TTS_RATE } = {}) {
       try {
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text);
-        u.lang = 'en-US'; u.rate = rate; u.pitch = 1;
-        const v = pickVoice(); if (v) u.voice = v;
+        u.rate = rate; u.pitch = 1;
+        const v = pickVoice();
+        // Мова береться з самого голосу: примусовий en-US на британському
+        // голосі змушує систему шукати інший і підсовувати випадковий.
+        if (v) { u.voice = v; u.lang = v.lang || 'en-US'; } else { u.lang = 'en-US'; }
         u.onend = () => { current = null; onend && onend(); };
         u.onerror = () => { current = null; onend && onend(); };
         current = u;
