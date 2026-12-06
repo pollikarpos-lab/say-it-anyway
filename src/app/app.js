@@ -3,6 +3,7 @@ import * as store from '../lib/storage.js';
 import { track, flush, clearDevice, clearLog } from '../lib/analytics.js';
 import { getProviders, textAsTranscript } from '../providers/index.js';
 import { adoptPassFromUrl, clearPass } from '../lib/pass.js';
+import { adoptAllFromUrl } from '../lib/demo.js';
 import { pullInto, debouncedPush, wipeRemote, syncAvailable } from '../lib/sync.js';
 import { usableDraft, draftOf, worthSaving } from '../lib/draft.js';
 import { reasonOf } from '../providers/http.js';
@@ -33,9 +34,15 @@ const root = document.getElementById('root');
 // скопійованих посиланнях.
 adoptPassFromUrl();
 
+// ?all=1 — показовий режим із самого посилання. Потрібен, коли продукт
+// дивиться людина, яка вирішує: вона не має вмикати перемикачі в
+// налаштуваннях, щоб побачити, що в застосунку взагалі є.
+const openEverything = adoptAllFromUrl();
+
 const providers = getProviders();
 
 let state = store.load();
+if (openEverything && !state.unlockAll) { state.unlockAll = true; store.save(state); }
 let draft = { name: state.name, region: state.region, comfort: state.comfort, reminder: state.reminder };
 let obIndex = 0;
 

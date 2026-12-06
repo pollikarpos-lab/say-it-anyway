@@ -1399,6 +1399,9 @@ try {
       // прогрес попередніх секцій прогону. Без цього рядка числа на
       // екрані правдиві, але не ті, які перевіряє тест.
       s.byRoute = {};
+      // І показовий режим: якщо він лишився увімкненим, анонси інших тем
+      // не малюються, а саме їх перевіряє рядок про відмінок.
+      s.unlockAll = false;
       window.__SIA__.go('#/route'); window.__SIA__.render(); true`);
     await waitFor(`document.getElementById('root').innerText.includes('день пройдено')`,
       { label: 'числа на головній' });
@@ -1445,6 +1448,47 @@ try {
     check('колода: йде далі', has(await b.eval(text()), '2 з 3'));
     await b.shot(SHOTS + '99-words-deck.png', { full: false });
   }
+
+  /* ═══════════════════════════════════════════
+     ПОКАЗОВИЙ РЕЖИМ ІЗ ПОСИЛАННЯ (?all=1)
+     Посилання для того, хто оцінює продукт: усі теми й усі дні одразу,
+     без походів у налаштування. Для звичайного користувача правило
+     «одна сімка за раз» лишається — це перевіряється тут же.
+     ═══════════════════════════════════════════ */
+  await b.goto(URL_BASE + '?all=1');
+  await wait(700);
+  check('показовий режим: параметр зник з адреси',
+    await b.eval(`location.search.indexOf('all=') === -1`),
+    await b.eval(`location.search`));
+  check('показовий режим: увімкнувся сам',
+    await b.eval(`window.__SIA__.state.unlockAll === true`));
+
+  await b.eval(`const s = window.__SIA__.state; s.onboarded = true; s.mode = 'open';
+    s.completedDays = []; s.byRoute = {}; window.__SIA__.go('#/route'); window.__SIA__.render(); true`);
+  await waitFor(`document.getElementById('root').innerText.includes('показовий режим')`,
+    { label: 'усі теми' });
+  const allTxt = await b.eval(text());
+  check('показовий режим: усі теми відкриті з головної', has(allTxt, 'Усі теми — показовий режим'));
+  check('показовий режим: замкнених анонсів уже немає',
+    !has(allTxt, 'Відкриється після сьомого дня'));
+  check('показовий режим: сьомий день доступний одразу',
+    await b.eval(`!document.querySelectorAll('.day')[6].disabled`));
+  sweepStray('показовий режим', allTxt);
+  await b.shot(SHOTS + '94-demo-all.png', { full: true });
+
+  // А без параметра все лишається замкненим, як і було.
+  await b.goto(URL_BASE);
+  await wait(600);
+  await b.eval(`localStorage.clear(); const s = window.__SIA__.state;
+    s.onboarded = true; s.mode = 'open'; s.unlockAll = false;
+    s.completedDays = []; s.byRoute = {}; window.__SIA__.go('#/route'); window.__SIA__.render(); true`);
+  await waitFor(`document.getElementById('root').innerText.includes('Що далі')`, { label: 'звичайний режим' });
+  const lockedTxt = await b.eval(text());
+  check('без параметра теми лишаються замкненими',
+    has(lockedTxt, 'Вони відкриються, коли ти пройдеш цю') && !has(lockedTxt, 'показовий режим'),
+    lockedTxt.slice(0, 160));
+  check('без параметра сьомий день замкнений',
+    await b.eval(`document.querySelectorAll('.day')[6].disabled === true`));
 
   /* ═══════════ Підсумок ═══════════ */
   const FONT_NOISE = /fonts\.(googleapis|gstatic)\.com|ERR_TUNNEL_CONNECTION_FAILED|favicon/i;

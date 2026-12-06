@@ -126,7 +126,7 @@ export function SettingsScreen({ state, onBack, onChangeMode, onDeleteRecording,
         type: 'button', 'aria-pressed': unlockAll ? 'true' : 'false', onclick: onToggleUnlock,
       }, h('.choice__dot'), h('.choice__body',
         h('b', 'Відкрити всі готові дні'),
-        h('span', 'Зазвичай день відкривається після попереднього. Увімкни, щоб показати комусь будь-який із трьох днів одразу.'))),
+        h('span', 'Зазвичай день відкривається після попереднього, а наступна тема — після сьомого дня. Увімкни, щоб показати комусь усі сім днів і всі теми одразу.'))),
 
       h('hr.hr'),
 

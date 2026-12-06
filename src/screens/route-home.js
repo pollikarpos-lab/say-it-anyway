@@ -25,6 +25,13 @@ export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onWords,
   // мовлення — єдиний чесний доказ, що говорити стало легше. Свої фрази —
   // те, що лишилося після тижня. Балів, відсотків і рівнів тут немає:
   // вони прибрані з продукту свідомо, і цей екран їх не повертає.
+  // У показовому режимі теми теж відкриті. Правило «одна сімка за раз»
+  // лишається для звичайного користувача: без цього перемикача (або без
+  // ?all=1 у посиланні) наступна тема відчиняється тільки після сьомого
+  // дня. Але людині, яка оцінює продукт за п'ять хвилин, замкнені теми
+  // показують не дисципліну, а порожнечу.
+  const showAll = finished || !!state.unlockAll;
+
   const nums = progressNumbers(state);
   const words = wordsSummary(state);
 
@@ -94,8 +101,9 @@ export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onWords,
       // між п'ятьма початками й не закінчить жодного.
       // Коли всі інші теми теж пройдені, заголовок «Інша тема» обіцяв би
       // нове там, де нового немає. Тоді це просто перехід назад.
-      finished && ROUTES.length > 1 ? h('div', { style: { marginBottom: '24px' } },
-        h('p.eyebrow', ROUTES.filter(r => r.id !== routeId).every(r => doneIn(r.id).length > 0)
+      showAll && ROUTES.length > 1 ? h('div', { style: { marginBottom: '24px' } },
+        h('p.eyebrow', !finished ? 'Усі теми — показовий режим'
+          : ROUTES.filter(r => r.id !== routeId).every(r => doneIn(r.id).length > 0)
           ? 'Пройдені теми' : 'Інша тема'),
         ...ROUTES.filter(r => r.id !== routeId).map(r => {
           const n = doneIn(r.id).length;
@@ -120,7 +128,7 @@ export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onWords,
       // нічого й каже нам більше, ніж завершення відкритої теми: з
       // п'ятнадцятьма тестувальниками п'ять відкритих тем дали б по три
       // людини на тему, тобто нуль сигналу по кожній.
-      !finished && ROUTES.length > 1 ? h('div', { style: { marginTop: '26px', marginBottom: '6px' } },
+      !showAll && ROUTES.length > 1 ? h('div', { style: { marginTop: '26px', marginBottom: '6px' } },
         h('p.eyebrow', 'Що далі'),
         h('p.tiny', { style: { marginBottom: '12px' } },
           `Ще ${countOf(ROUTES.length - 1, 'тема', 'теми', 'тем')}, по сім днів кожна. Вони відкриються, коли ти пройдеш цю — по одній за раз.`),
