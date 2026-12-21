@@ -73,6 +73,7 @@ export function LessonScreen(ctx) {
         scriptureLayer({
           title: 'Українською',
           verses: passage.uk.verses, refUk: passage.refUk,
+          numbering: passage.numbering,
           translation: TRANSLATIONS[passage.uk.translation],
           status: passage.uk.status, verifiedAgainst: passage.uk.verifiedAgainst,
         }),
@@ -85,6 +86,7 @@ export function LessonScreen(ctx) {
         scriptureLayer({
           title: 'English',
           verses: passage.en.verses, refUk: passage.refEn,
+          numbering: passage.numbering,
           translation: TRANSLATIONS[passage.en.translation],
           status: passage.en.status, verifiedAgainst: passage.en.verifiedAgainst,
         }),

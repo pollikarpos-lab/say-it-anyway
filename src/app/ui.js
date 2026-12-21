@@ -56,7 +56,7 @@ export function miniWave(n = 16) {
 
 /* ---------- контентні шари ---------- */
 
-export function scriptureLayer({ title, verses, refUk, translation, status, verifiedAgainst }) {
+export function scriptureLayer({ title, verses, refUk, translation, status, verifiedAgainst, numbering }) {
   if (status !== 'verified') {
     return h('.layer.layer--scripture',
       h('.layer__tag', '📖 ' + (title || 'Писання')),
@@ -74,6 +74,7 @@ export function scriptureLayer({ title, verses, refUk, translation, status, veri
     h('.ref',
       h('b', refUk),
       h('span', '· ' + translation.title),
+      numbering ? h('span', { style: { width: '100%' } }, numbering) : null,
       h('span', { style: { width: '100%', opacity: .8 } }, translation.licence),
       verifiedAgainst && verifiedAgainst.length
         ? h('span', { style: { width: '100%', opacity: .72 } },
