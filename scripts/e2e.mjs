@@ -1503,6 +1503,58 @@ try {
   const errs = b.logs.filter(l => l.level === 'error' && !FONT_NOISE.test(l.text));
   // Найдешевша перевірка на цілий клас помилок: DOM перетворює null на текст
   // «null», і він мовчки з'являється на екрані. Те саме з undefined і NaN.
+  // ── «Склади речення» ──────────────────────────────────────────────
+  //
+  // Перша гра в застосунку. Перевіряємо не веселощі, а межі: гра бере
+  // тільки те, що людина проходила, підказка ставить одне слово, а не
+  // показує все, і на екрані немає нічого, що її оцінює.
+  {
+    const days = [1, 2, 3];
+    const seed = JSON.stringify({
+      version: 1, onboarded: true, name: 'Олег', region: 'us', comfort: 'few',
+      mode: 'christian', activeRoute: 'fear-7', activeDay: 4, completedDays: days,
+      savedPhrases: [], byRoute: {},
+      lessons: Object.fromEntries(days.map(d => [String(d), { completed: true, speechMs: 40000, usedTargets: [] }])),
+      consent: { voice: true, at: null }, privacy: { keepAudio: false },
+      recordings: {}, createdAt: null,
+    });
+    await b.goto(URL_BASE);
+    await b.eval(`localStorage.setItem('sia.v1', ${JSON.stringify(seed)})`);
+    await b.goto(URL_BASE); await wait(500);
+    await b.eval(`location.hash='#/words'`); await wait(450);
+    check('гра: кнопка є у «Твоїх словах»', has(await b.eval(text()), 'Склади речення зі слів'));
+    await b.eval(clickText('Склади речення зі слів')); await wait(400);
+    const start = await b.eval(text());
+    check('гра: відкрилася і пояснює, що робити', has(start, 'Натискай слова знизу'));
+    check('гра: видно, скільки речень попереду', has(start, 'Речення 1 /'));
+    check('гра: на екрані немає ні очок, ні таймера',
+      !/\bочк|\bбал|секунд|таймер/i.test(start));
+    // Підказка — це український переклад. Якщо показати ще й англійську
+    // конструкцію, відповідь часто стоятиме прямо в заголовку.
+    check('гра: відповіді немає в заголовку',
+      has(start, 'Збери англійське речення'));
+
+    const chips = await b.eval(`document.querySelectorAll('.sb__bank .sb__w').length`);
+    check('гра: слова врозкид, їх більше трьох', chips >= 4);
+
+    // Перше слово застосунок ставить сам, бо приклад може починатися з
+    // того, чого немає в українській підказці.
+    const seeded = await b.eval(`document.querySelectorAll('.sb__line .sb__w').length`);
+    check('гра: перше слово вже стоїть', seeded === 1);
+    // Підказка додає рівно одне слово за натискання, а не все речення.
+    await b.eval(clickText('Підказка')); await wait(200);
+    check('гра: підказка додає одне слово, а не все речення',
+      (await b.eval(`document.querySelectorAll('.sb__line .sb__w').length`)) === seeded + 1);
+
+    for (let n = 0; n < 14; n++) {
+      if (await b.eval(`/А тепер скажи це вголос/.test(document.getElementById('root').innerText)`)) break;
+      await b.eval(clickText('Підказка')); await wait(140);
+    }
+    const done = await b.eval(text());
+    check('гра: складене речення веде назад до голосу', has(done, 'А тепер скажи це вголос'));
+    await b.shot(SHOTS + '95-build-sentence.png', { full: true });
+  }
+
   // ── День 6: розмова з живою людиною ───────────────────────────────
   //
   // Найсміливіший крок маршруту. Перевіряємо три речі, яких бракувало:

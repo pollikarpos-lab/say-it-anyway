@@ -814,3 +814,22 @@ em, .serif-em {
 .peek__foot {
   margin: 11px 0 0; font-size: .78rem; color: var(--sage);
 }
+
+/* ---------- «Склади речення» ---------- */
+.sb { display: grid; gap: 14px; width: 100%; }
+.sb__line {
+  min-height: 70px; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start;
+  padding: 13px; border-radius: var(--radius-s);
+  border: 1.5px dashed var(--line-strong); background: var(--surface);
+}
+.sb__line.is-ok { border-style: solid; border-color: var(--accent); background: var(--accent-soft); }
+.sb__bank { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.sb__w {
+  border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--ink);
+  border-radius: 999px; padding: 10px 15px; min-height: 44px;
+  font-size: 1rem; font-weight: 560; letter-spacing: -.01em;
+  transition: transform .12s, border-color .15s, background .15s;
+}
+.sb__w:active { transform: scale(.97); }
+.sb__w.is-wrong { border-color: var(--danger); color: var(--danger); }
+.sb__empty { color: var(--muted); font-size: .9rem; align-self: center; }

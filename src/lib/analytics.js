@@ -25,6 +25,7 @@ export const EVENTS = [
   // НАЗВІ події, а не в полі. Рядкове поле було б дверима для вільного
   // тексту, а назви подій — закритий список, у який нічого не підсунеш.
   'real_talk_asked','real_talk_said','real_talk_partly','real_talk_not_yet',
+  'build_started','build_finished',
 ];
 
 const KEY = 'sia.events';

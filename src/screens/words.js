@@ -1,6 +1,7 @@
 import { h, icon } from '../lib/dom.js';
 import { topbar, actionbar, primaryBtn, siteFoot } from '../app/ui.js';
 import { collectWords, collectPhrases, wordsSummary, reviewDeck } from '../lib/words.js';
+import { buildDeck, isCorrect, firstWrong, playable } from '../lib/build-sentence.js';
 import { track } from '../lib/analytics.js';
 import { plural } from '../lib/plural.js';
 
@@ -80,6 +81,15 @@ export function WordsScreen({ state, tts, onBack }) {
             () => { track('words_review_started', {}); renderDeck(); }, { arrow: '→' })
         : null,
 
+      // Складання речень окремою кнопкою, а не всередині уроку: урок і
+      // так назвали заважким. Хто хоче пограти — заходить сам.
+      words.filter(playable).length
+        ? h('button.btn.btn--ghost.btn--center', {
+            type: 'button', style: { marginTop: '8px' },
+            onclick: () => { track('build_started', {}); renderBuild(); },
+          }, 'Склади речення зі слів')
+        : null,
+
       ...[...byRoute.values()].flatMap(g => [
         h('p.eyebrow', { style: { marginTop: '24px' } }, g.title),
         ...g.items.map(wordCard),
@@ -143,6 +153,127 @@ export function WordsScreen({ state, tts, onBack }) {
           ? primaryBtn('Далі', () => { i++; open = false; paint(); }, { arrow: '→' })
           : primaryBtn('Показати переклад', () => { open = true; paint(); }),
         h('button.btn.btn--quiet', { type: 'button', onclick: renderList }, 'Вийти зі списку'),
+      ));
+    };
+
+    paint();
+  }
+
+  /**
+   * «Склади речення»: слова врозкид у правильний порядок.
+   *
+   * Чому саме порядок слів. У голові речення збирається українським
+   * ладом — «я про роботу хвилююся». Англійська так не говорить, і це
+   * бар'єр, якого не прибрати поясненням: його прибирає повторення.
+   *
+   * Чому тут немає ні очок, ні таймера, ні «спробуй швидше». Гратися
+   * можна зі словами. З відповіддю людини про її страх — ні.
+   */
+  function renderBuild() {
+    const deck = buildDeck(words, 5, round);
+    round += deck.length;
+    let i = 0;
+    let placed = [];   // індекси взятих слів у порядку, у якому людина їх клала
+    let checked = false;
+
+    // Перше слово ставимо самі.
+    //
+    // Підказкою служить український переклад КОНСТРУКЦІЇ, а приклад
+    // часто починається з чогось поза нею: «Remember: God has not
+    // given us a spirit of fear.» Людина склала б правильне речення й
+    // почула «ні» через слово, якого не було в підказці. Тому початок
+    // даємо одразу — і заразом зникає питання «з чого починати».
+    const seedFirst = (c) => {
+      const k = c.mixed.findIndex(w => w === c.tokens[0]);
+      placed = k >= 0 ? [k] : [];
+      checked = placed.length === c.tokens.length;
+    };
+
+    const paint = () => {
+      if (i >= deck.length) {
+        body.replaceChildren(h('.wrap',
+          h('p.eyebrow', { style: { marginTop: '18px' } }, 'Склади речення'),
+          h('h1', { style: { fontSize: '1.9rem' } }, 'Готово ', h('em', 'на сьогодні.')),
+          h('p.muted', `Ти склав ${deck.length} ${plural(deck.length, 'речення', 'речення', 'речень')}. Наступного разу вони будуть інші.`),
+          h('p.caption', 'Нічого не оцінено й нікуди не записано. Це розминка перед тим, як сказати вголос.'),
+          siteFoot(),
+        ), actionbar(
+          primaryBtn('Ще раз', () => { track('build_started', {}); renderBuild(); }, { arrow: '→' }),
+          h('button.btn.btn--quiet', { type: 'button', onclick: renderList }, 'До списку'),
+        ));
+        return;
+      }
+
+      const c = deck[i];
+      if (!placed.length && c.tokens.length > 1) seedFirst(c);
+      const ok = checked && isCorrect(placed.map(k => c.mixed[k]), c.tokens);
+      const bad = checked && !ok ? firstWrong(placed.map(k => c.mixed[k]), c.tokens) : -1;
+
+      const take = (k) => { if (!ok) { placed = [...placed, k]; checked = placed.length === c.tokens.length; paint(); } };
+      // Перше слово повернути не можна: воно не вибір людини, а початок.
+      const back = (pos) => {
+        if (ok || pos === 0) return;
+        placed = placed.filter((_, n) => n !== pos);
+        checked = false;
+        paint();
+      };
+      const hint = () => {
+        // Підказка не показує все речення: вона ставить на місце рівно
+        // одне слово — те, на якому людина спіткнулася.
+        const pos = placed.length && bad >= 0 ? bad : placed.length;
+        const need = c.tokens[pos];
+        const free = c.mixed.map((w, k) => (placed.includes(k) ? null : k))
+          .filter(k => k !== null && c.mixed[k] === need);
+        const from = placed.slice(0, pos);
+        const add = free.length ? free[0] : c.mixed.findIndex((w, k) => w === need && !from.includes(k));
+        placed = add >= 0 ? [...from, add] : from;
+        checked = placed.length === c.tokens.length;
+        paint();
+      };
+
+      body.replaceChildren(h('.wrap',
+        // Підказкою служить УКРАЇНСЬКИЙ переклад, а не англійська
+        // конструкція: приклад часто містить її дослівно, і тоді
+        // завдання зводиться до переписування з заголовка.
+        h('p.eyebrow', { style: { marginTop: '18px' } }, `Речення ${i + 1} / ${deck.length}`),
+        h('h2', { style: { fontSize: '1.3rem', marginTop: '6px' } }, c.uk),
+        h('p.muted', { style: { marginBottom: '16px' } }, 'Збери англійське речення з цих слів.'),
+
+        h('.sb',
+          h('.sb__line' + (ok ? '.is-ok' : ''),
+            placed.length
+              ? placed.map((k, pos) => h('button.sb__w' + (bad === pos ? '.is-wrong' : ''), {
+                  type: 'button', onclick: () => back(pos),
+                }, c.mixed[k]))
+              : h('span.sb__empty', 'Натискай слова знизу — вони стануть сюди'),
+          ),
+          h('.sb__bank', ...c.mixed.map((w, k) => placed.includes(k)
+            ? null
+            : h('button.sb__w', { type: 'button', onclick: () => take(k) }, w))),
+        ),
+
+        ok ? null : h('p.caption', { style: { marginTop: '12px', marginBottom: 0 } },
+          'Натискай слова знизу — вони стануть у рядок. Перше вже на місці. Щоб забрати слово назад, торкнися його вгорі.'),
+
+        checked && !ok ? h('p.caption', { style: { marginTop: '14px' } },
+          'Ще не той порядок. Торкнися слова вгорі, щоб повернути його вниз.') : null,
+        ok ? h('div', { style: { marginTop: '16px' } },
+          h('.phrase__row',
+            h('p', { style: { marginBottom: 0, fontFamily: 'var(--font-serif)', fontSize: '1.15rem' } }, c.example),
+            canSpeak ? speakBtn(tts, c.example, 20) : null,
+          ),
+          h('p.caption', { style: { marginTop: '8px', marginBottom: 0 } },
+            'А тепер скажи це вголос. Саме заради цього ми й складали.'),
+        ) : null,
+      ), actionbar(
+        ok
+          ? primaryBtn('Далі', () => {
+              i++; placed = []; checked = false;  // наступна картка засіється сама
+              if (i >= deck.length) track('build_finished', { count: deck.length });
+              paint();
+            }, { arrow: '→' })
+          : h('button.btn.btn--ghost.btn--center', { type: 'button', onclick: hint }, 'Підказка'),
+        h('button.btn.btn--quiet', { type: 'button', onclick: renderList }, 'Вийти'),
       ));
     };
 
