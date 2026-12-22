@@ -56,7 +56,7 @@ export function miniWave(n = 16) {
 
 /* ---------- контентні шари ---------- */
 
-export function scriptureLayer({ title, verses, refUk, translation, status, verifiedAgainst, numbering }) {
+export function scriptureLayer({ title, verses, refUk, translation, status, verifiedAgainst, note }) {
   if (status !== 'verified') {
     return h('.layer.layer--scripture',
       h('.layer__tag', '📖 ' + (title || 'Писання')),
@@ -74,12 +74,17 @@ export function scriptureLayer({ title, verses, refUk, translation, status, veri
     h('.ref',
       h('b', refUk),
       h('span', '· ' + translation.title),
-      numbering ? h('span', { style: { width: '100%' } }, numbering) : null,
-      h('span', { style: { width: '100%', opacity: .8 } }, translation.licence),
-      verifiedAgainst && verifiedAgainst.length
-        ? h('span', { style: { width: '100%', opacity: .72 } },
-            'Звірено: ' + verifiedAgainst.map(s => `${s.source} (${s.date})`).join(' · '))
-        : null,
+      // Звірку і ліцензію ховаємо: це потрібно нам, а не людині, яка читає
+      // уривок. Нікуди не зникає — відкривається одним дотиком.
+      h('details', { style: { width: '100%', marginTop: '4px' } },
+        h('summary', { style: { cursor: 'pointer' } }, 'Звідки цей текст'),
+        h('p', { style: { margin: '7px 0 0', fontSize: '.95em' } }, translation.licence),
+        verifiedAgainst && verifiedAgainst.length
+          ? h('p', { style: { margin: '5px 0 0', fontSize: '.95em' } },
+              'Звірено: ' + verifiedAgainst.map(s => `${s.source} (${s.date})`).join(' · '))
+          : null,
+        note ? h('p', { style: { margin: '5px 0 0', fontSize: '.95em' } }, note) : null,
+      ),
     ),
   );
 }

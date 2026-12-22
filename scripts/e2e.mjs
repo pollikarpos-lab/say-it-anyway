@@ -28,6 +28,8 @@ const clickText = (t, tag = 'button') => `(() => {
 })()`;
 const clickSel = (s) => `(() => { const e = document.querySelector(${JSON.stringify(s)}); if(!e) return false; e.click(); return true; })()`;
 const text = () => `document.getElementById('root').innerText`;
+/** Розкриває спойлер «Звідки цей текст» — <summary> не є кнопкою. */
+const openDetails = () => `(() => { const d = document.querySelector('.ref details'); if(!d) return false; d.open = true; return true; })()`;
 const strayValues = [];
 /** Ловить null/undefined/NaN, що просочилися в текст екрана. */
 function sweepStray(where, screenText) {
@@ -244,7 +246,10 @@ try {
   const d1uk = await b.eval(text());
   check('д1: уривок українською (Огієнко)', has(d1uk, 'Бо не дав нам Бог духа страху'));
   check('д1: посилання й переклад', has(d1uk, 'II до Тимофія 1:7') && has(d1uk, 'Огієнка'));
-  check('д1: указано два джерела звірки', has(d1uk, 'bible.com') && has(d1uk, 'only.bible'));
+  check('д1: звірка схована, а не показана', has(d1uk, 'Звідки цей текст') && !has(d1uk, 'bible.com'));
+  await b.eval(openDetails()); await wait(150);
+  const d1src = await b.eval(text());
+  check('д1: звірка відкривається одним дотиком', has(d1src, 'bible.com') && has(d1src, 'only.bible'));
   await b.shot(SHOTS + '11-day1-scripture.png', { full: true });
   await b.eval(clickText('Тепер англійською')); await wait(250);
   check('д1: уривок англійською (BSB)', has(await b.eval(text()), 'a spirit of fear'));
@@ -494,7 +499,10 @@ try {
   await b.eval(clickText('Далі')); await wait(250);
   const d4uk = await b.eval(text());
   check('д4: уривок Ісаї 43:2 звірений', has(d4uk, 'Коли переходитимеш через води'));
-  check('д4: три джерела звірки', has(d4uk, 'wordproject') && has(d4uk, 'only.bible'));
+  check('д4: звірка схована під «Звідки цей текст»', has(d4uk, 'Звідки цей текст') && !has(d4uk, 'wordproject'));
+  await b.eval(openDetails()); await wait(150);
+  check('д4: три джерела звірки під спойлером',
+    has(await b.eval(text()), 'wordproject') && has(await b.eval(text()), 'only.bible'));
   await b.eval(clickText('Тепер англійською')); await wait(250);
   check('д4: BSB', has(await b.eval(text()), 'pass through the waters'));
   await b.eval(clickText('Далі')); await wait(250);
@@ -593,8 +601,8 @@ try {
   await b.eval(clickText('Далі')); await wait(250);
   const d7uk = await b.eval(text());
   check('д7: Псалом звірений', has(d7uk, 'Господь моє світло й спасіння моє'));
-  check('д7: показані ОБИДВА номери псалма', has(d7uk, 'Псалом 26 (27)'));
-  check('д7: розбіжність нумерації пояснена', has(d7uk, 'нумерацію'));
+  check('д7: показані ОБИДВА номери псалма', has(d7uk, 'Псалом 27 (26)'));
+  check('д7: нумерацію не пояснюють словами', !has(d7uk, 'нумерац') && !has(d7uk, 'виданн'));
   await b.shot(SHOTS + '45-day7-scripture.png', { full: true });
   await b.eval(clickText('Тепер англійською')); await wait(250);
   const d7en = await b.eval(text());
@@ -749,7 +757,7 @@ try {
   await b.eval(clickText('Почати')); await wait(250);
   await b.eval(clickText('Далі')); await wait(250);
   check('д2/м2: Псалом 67 (68) звірений', has(await b.eval(text()), 'Бог самітних уводить до дому'));
-  check('д2/м2: пояснено розбіжність у нумерації', has(await b.eval(text()), 'нумерацію') || has(await b.eval(text()), '67 (68)'));
+  check('д2/м2: показані обидві нумерації', has(await b.eval(text()), '68 (67)'));
   await b.eval(clickText('Тепер англійською')); await wait(250);
   check('д2/м2: BSB Psalm 68', has(await b.eval(text()), 'God settles the lonely'));
   await b.shot(SHOTS + '73-route2-day2-scripture.png', { full: true });
@@ -791,10 +799,10 @@ try {
   await b.eval(clickText('Далі')); await wait(250);
   const a3uk = await b.eval(text());
   check('д3/м2: Псалом звірений', has(a3uk, 'Як лине той олень'));
-  // Четвертий і найгірший випадок розбіжності: різні видання Огієнка дають
-  // цьому рядку різні номери ВІРШІВ. Людина з паперовою Біблією мусить
-  // бачити обидві нумерації, інакше просто не знайде місця.
-  check('д3/м2: показані обидві нумерації', has(a3uk, '42:1') && has(a3uk, '41 (42)'));
+  // Найважчий випадок: різні видання Огієнка дають цьому рядку ще й різні
+  // номери ВІРШІВ. На екрані показуємо обидва номери ПСАЛМА і більше нічого —
+  // пояснення тут нікому не потрібні.
+  check('д3/м2: показані обидві нумерації', has(a3uk, 'Псалом 42 (41):1, 3–4'));
   await b.eval(clickText('Тепер англійською')); await wait(250);
   check('д3/м2: BSB Psalm 42', has(await b.eval(text()), 'As the deer pants'));
   await b.shot(SHOTS + '75-route2-day3-scripture.png', { full: true });
@@ -1028,7 +1036,7 @@ try {
   await b.eval(clickText('Почати')); await wait(250);
   await b.eval(clickText('Далі')); await wait(250);
   check('д7/м3: Псалом 138 (139) звірено', has(await b.eval(text()), 'виткав мене в утробі'));
-  check('д7/м3: показані обидві нумерації', has(await b.eval(text()), '138 (139)'));
+  check('д7/м3: показані обидві нумерації', has(await b.eval(text()), '139 (138)'));
   await b.eval(clickText('Тепер англійською')); await wait(250);
   check('д7/м3: BSB Psalm 139', has(await b.eval(text()), 'knit me together'));
   await b.shot(SHOTS + '88-route3-day7-scripture.png', { full: true });
@@ -1102,7 +1110,7 @@ try {
   await b.eval(clickText('Почати')); await wait(250);
   await b.eval(clickText('Далі')); await wait(250);
   check('д1/м4: Псалом 117 (118) звірено', has(await b.eval(text()), 'радіймо та тішмося'));
-  check('д1/м4: показані обидві нумерації', has(await b.eval(text()), '117 (118)'));
+  check('д1/м4: показані обидві нумерації', has(await b.eval(text()), '118 (117)'));
   await b.eval(clickText('Тепер англійською')); await wait(250);
   check('д1/м4: BSB Psalm 118', has(await b.eval(text()), 'This is the day'));
   for (const label of ['Далі', 'Далі', 'Далі']) { await b.eval(clickText(label)); await wait(250); }

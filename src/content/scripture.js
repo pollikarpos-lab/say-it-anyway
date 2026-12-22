@@ -231,9 +231,8 @@ PASSAGES['1pe5.7'] = {
 /* ── День 7 ── */
 PASSAGES['psa26.1-3'] = {
   id: 'psa26.1-3',
-  refUk: 'Псалом 27:1, 3',
+  refUk: 'Псалом 27 (26):1, 3',
   refEn: 'Psalm 27:1, 3',
-  numbering: 'У частині українських видань цей псалом має номер 26.',
   uk: {
     status: 'verified',
     translation: 'OHIENKO',
@@ -307,9 +306,8 @@ PASSAGES['heb13.5'] = {
 
 PASSAGES['psa67.7'] = {
   id: 'psa67.7',
-  refUk: 'Псалом 68:7',
+  refUk: 'Псалом 68 (67):7',
   refEn: 'Psalm 68:6',
-  numbering: 'В англійських Бібліях це Псалом 68:6 — там надписання псалма не рахують окремим віршем. У частині українських видань цей псалом має номер 67.',
   uk: {
     status: 'verified',
     translation: 'OHIENKO',
@@ -340,9 +338,8 @@ PASSAGES['psa67.7'] = {
 
 PASSAGES['psa41.1-4'] = {
   id: 'psa41.1-4',
-  refUk: 'Псалом 42:1, 3–4',
+  refUk: 'Псалом 42 (41):1, 3–4',
   refEn: 'Psalm 42:1, 3–4',
-  numbering: 'У частині українських видань це Псалом 41, а рядки мають номери 2, 4 і 5 — там надписання псалма рахують за вірш 1.',
   uk: {
     status: 'verified',
     translation: 'OHIENKO',
@@ -554,9 +551,8 @@ PASSAGES['2co10.12'] = {
 
 PASSAGES['psa72.2-3'] = {
   id: 'psa72.2-3',
-  refUk: 'Псалом 73:2–3',
+  refUk: 'Псалом 73 (72):2–3',
   refEn: 'Psalm 73:2–3',
-  numbering: 'У частині українських видань цей псалом має номер 72.',
   uk: {
     status: 'verified',
     translation: 'OHIENKO',
@@ -723,9 +719,8 @@ PASSAGES['rom12.4-5'] = {
 
 PASSAGES['psa138.13-16'] = {
   id: 'psa138.13-16',
-  refUk: 'Псалом 139:13–16',
+  refUk: 'Псалом 139 (138):13–16',
   refEn: 'Psalm 139:13–16',
-  numbering: 'У частині українських видань цей псалом має номер 138.',
   uk: {
     status: 'verified',
     translation: 'OHIENKO',
@@ -768,9 +763,8 @@ PASSAGES['psa138.13-16'] = {
 
 PASSAGES['psa117.24'] = {
   id: 'psa117.24',
-  refUk: 'Псалом 118:24',
+  refUk: 'Псалом 118 (117):24',
   refEn: 'Psalm 118:24',
-  numbering: 'У частині українських видань цей псалом має номер 117.',
   uk: {
     status: 'verified',
     translation: 'OHIENKO',
@@ -801,9 +795,8 @@ PASSAGES['psa117.24'] = {
 
 PASSAGES['psa102.2'] = {
   id: 'psa102.2',
-  refUk: 'Псалом 103:2',
+  refUk: 'Псалом 103 (102):2',
   refEn: 'Psalm 103:2',
-  numbering: 'У частині українських видань цей псалом має номер 102.',
   uk: {
     status: 'verified',
     translation: 'OHIENKO',
@@ -970,9 +963,8 @@ PASSAGES['jas1.17'] = {
 
 PASSAGES['psa125.1-3'] = {
   id: 'psa125.1-3',
-  refUk: 'Псалом 126:1–3',
+  refUk: 'Псалом 126 (125):1–3',
   refEn: 'Psalm 126:1–3',
-  numbering: 'У частині українських видань цей псалом має номер 125.',
   uk: {
     status: 'verified',
     translation: 'OHIENKO',
@@ -1454,9 +1446,8 @@ PASSAGES['col3.13'] = {
 
 PASSAGES['psa102.10-12'] = {
   id: 'psa102.10-12',
-  refUk: 'Псалом 103:10–12',
+  refUk: 'Псалом 103 (102):10–12',
   refEn: 'Psalm 103:10–12',
-  numbering: 'У частині українських видань цей псалом має номер 102.',
   uk: {
     status: 'verified',
     translation: 'OHIENKO',
@@ -1565,7 +1556,6 @@ PASSAGES['psa6.7'] = {
   id: 'psa6.7',
   refUk: 'Псалом 6:7',
   refEn: 'Psalm 6:6',
-  numbering: 'В англійських Бібліях це Псалом 6:6 — там надписання псалма не рахують окремим віршем.',
   uk: {
     status: 'verified',
     translation: 'OHIENKO',
@@ -1745,9 +1735,8 @@ PASSAGES['gen2.2-3'] = {
 /* ── День 1 ── */
 PASSAGES['psa129.5'] = {
   id: 'psa129.5',
-  refUk: 'Псалом 130:5',
+  refUk: 'Псалом 130 (129):5',
   refEn: 'Psalm 130:5',
-  numbering: 'У частині українських видань цей псалом має номер 129.',
   uk: {
     status: 'verified',
     translation: 'OHIENKO',
@@ -1812,9 +1801,8 @@ PASSAGES['gen8.8-9'] = {
 /* ── День 3 ── */
 PASSAGES['psa12.2-3'] = {
   id: 'psa12.2-3',
-  refUk: 'Псалом 13:2–3',
+  refUk: 'Псалом 13 (12):2–3',
   refEn: 'Psalm 13:1–2',
-  numbering: 'В англійських Бібліях це Псалом 13:1–2 — там надписання псалма не рахують окремим віршем. У частині українських видань цей псалом має номер 12.',
   uk: {
     status: 'verified',
     translation: 'OHIENKO',
@@ -1946,9 +1934,8 @@ PASSAGES['job2.13'] = {
 /* ── День 7 ── */
 PASSAGES['psa129.6'] = {
   id: 'psa129.6',
-  refUk: 'Псалом 130:6',
+  refUk: 'Псалом 130 (129):6',
   refEn: 'Psalm 130:6',
-  numbering: 'У частині українських видань цей псалом має номер 129.',
   uk: {
     status: 'verified',
     translation: 'OHIENKO',

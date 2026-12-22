@@ -73,11 +73,10 @@ export function LessonScreen(ctx) {
         scriptureLayer({
           title: 'Українською',
           verses: passage.uk.verses, refUk: passage.refUk,
-          numbering: passage.numbering,
           translation: TRANSLATIONS[passage.uk.translation],
           status: passage.uk.status, verifiedAgainst: passage.uk.verifiedAgainst,
+          note: passage.uk.verifiedNote,
         }),
-        h('p.caption', passage.uk.verifiedNote || ''),
       ], actionbar(primaryBtn('Тепер англійською', next, { arrow: '→' })));
 
     case 'scripture-en':
@@ -86,9 +85,9 @@ export function LessonScreen(ctx) {
         scriptureLayer({
           title: 'English',
           verses: passage.en.verses, refUk: passage.refEn,
-          numbering: passage.numbering,
           translation: TRANSLATIONS[passage.en.translation],
           status: passage.en.status, verifiedAgainst: passage.en.verifiedAgainst,
+          note: passage.en.verifiedNote,
         }),
         ttsPlayer(ctx.tts, passage.en.verses.map(v => v.text).join(' '), {
           title: 'Слухати англійською', sub: 'Повільніше за звичайну мову',

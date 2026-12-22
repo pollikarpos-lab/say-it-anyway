@@ -1,24 +1,25 @@
-// Нумерація віршів: посилання має збігатися з тим, що показано на екрані,
-// а різницю між українською і англійською Біблією треба назвати вголос.
+// Нумерація псалмів і віршів.
 //
-// Навіщо. В українських виданнях Огієнка псалми нумерують по-різному
-// (масоретська і септуагінтна нумерація), а надписання псалма в
-// єврейському тексті рахується за вірш 1 — тому той самий рядок в
-// українській Біблії може бути 6:7, а в англійській 6:6.
+// Навіщо. Українські видання нумерують псалми двояко: за єврейським
+// текстом (як англійські Біблії) і за грецьким, де номер на одиницю
+// менший. Людина, яка відкриє свою Біблію і не знайде псалма, втрачає
+// довіру до всього застосунку.
 //
-// Людина, яка відкриє свою Біблію і не знайде рядка, втрачає довіру до
-// всього застосунку. Пастор помітить це першим.
+// Рішення: ніяких пояснень на екрані — просто обидва номери,
+// «Псалом 42 (41):1, 3–4». Цей тест стежить, щоб формат був один і щоб
+// другий номер був правильний, а не поставлений навмання.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PASSAGES } from '../src/content/scripture.js';
 
-/** «Псалом 139:13–16» → { chapter: 139, verses: [13,14,15,16] } */
+/** «Псалом 139 (138):13–16» → { chapter: 139, alt: 138, verses: [13..16] } */
 function parseRef(ref) {
   const i = ref.lastIndexOf(':');
   assert.ok(i > 0, `посилання без двокрапки: ${ref}`);
-  const head = ref.slice(0, i);
-  const chapter = Number(head.match(/(\d+)\s*$/)?.[1]);
+  const head = ref.slice(0, i).trim();
+  const m = head.match(/(\d+)(?:\s*\((\d+)\))?$/);
+  assert.ok(m, `не зрозумів розділ у «${ref}»`);
   const verses = [];
   for (const part of ref.slice(i + 1).split(',')) {
     const t = part.trim();
@@ -30,10 +31,11 @@ function parseRef(ref) {
       verses.push(Number(t));
     }
   }
-  return { chapter, verses };
+  return { chapter: Number(m[1]), alt: m[2] ? Number(m[2]) : null, verses };
 }
 
 const entries = Object.entries(PASSAGES);
+const psalms = entries.filter(([, p]) => /Псал/i.test(p.refUk || ''));
 
 test('посилання збігається з віршами, які показано на екрані', () => {
   for (const [id, p] of entries) {
@@ -50,62 +52,52 @@ test('посилання збігається з віршами, які пока
   }
 });
 
-test('у посиланні немає двох нумерацій одразу', () => {
-  // Раніше те саме пояснювалося трьома різними способами:
-  // «Псалом 26 (27):1, 3», «Псалом 130:5 (в інших виданнях 129:5)» тощо.
-  // Тепер посилання коротке, а різниця живе в окремому полі numbering.
+test('у посиланні тільки номери — жодних пояснень', () => {
   for (const [id, p] of entries) {
     for (const ref of [p.refUk, p.refEn]) {
-      assert.ok(!/\(/.test(ref), `${id}: у посиланні «${ref}» лишилася дужка`);
       assert.ok(
-        !/інших виданнях|англійських/i.test(ref),
-        `${id}: пояснення нумерації має бути в полі numbering, а не в посиланні «${ref}»`
+        !/інших виданнях|англійськ|українськ|надписанн|нумерац/i.test(ref),
+        `${id}: посилання має бути коротким, без пояснень: «${ref}»`
       );
+      // дужка дозволена лише як другий номер розділу, одразу перед двокрапкою
+      const extra = ref.slice(0, ref.lastIndexOf(':')).replace(/\s*\(\d+\)\s*$/, '');
+      assert.ok(!/[()]/.test(extra), `${id}: зайві дужки в «${ref}»`);
     }
   }
 });
 
-test('різну нумерацію пояснено людською мовою', () => {
-  for (const [id, p] of entries) {
-    if (!p.uk?.verses || !p.en?.verses) continue;
-    const uk = parseRef(p.refUk), en = parseRef(p.refEn);
-    const differs =
-      uk.chapter !== en.chapter ||
-      uk.verses.join(',') !== en.verses.join(',');
-    if (!differs) continue;
-    assert.ok(
-      p.numbering,
-      `${id}: «${p.refUk}» і «${p.refEn}» нумеруються по-різному, але пояснення немає`
-    );
-    assert.match(
-      p.numbering,
-      /англійськ/i,
-      `${id}: пояснення має сказати, який номер стоїть в англійській Біблії`
-    );
-  }
-});
-
-test('пояснення нумерації — ціле речення, а не уривок', () => {
-  for (const [id, p] of entries) {
-    if (!p.numbering) continue;
-    assert.ok(p.numbering.length > 25, `${id}: пояснення надто коротке`);
-    assert.match(p.numbering, /\.$/, `${id}: пояснення має закінчуватися крапкою`);
-    assert.ok(
-      !/bible\.com|wordproject|only\.bible|масоретськ|септуагінт/i.test(p.numbering),
-      `${id}: у поясненні для людини не має бути назв джерел і термінів — це для verifiedNote`
-    );
-  }
-});
-
-test('усі псалми мають або однакову нумерацію, або пояснення', () => {
-  const psalms = entries.filter(([, p]) => /Псал/i.test(p.refUk || ''));
+test('усі псалми, які нумерують двояко, показують обидва номери', () => {
+  // Грецька нумерація на одиницю менша для псалмів 10–113 і 117–146.
+  // Поза цими межами номер однаковий, і другого числа бути не повинно.
+  const twoNumbered = (n) => (n >= 10 && n <= 113) || (n >= 117 && n <= 146);
   assert.ok(psalms.length >= 13, 'очікував щонайменше 13 псалмів');
   for (const [id, p] of psalms) {
-    const uk = parseRef(p.refUk), en = parseRef(p.refEn);
-    const same = uk.chapter === en.chapter && uk.verses.join(',') === en.verses.join(',');
-    assert.ok(
-      same || p.numbering,
-      `${id}: нумерація розходиться і не пояснена`
+    const { chapter, alt } = parseRef(p.refUk);
+    if (twoNumbered(chapter)) {
+      assert.equal(
+        alt, chapter - 1,
+        `${id}: «${p.refUk}» — Псалом ${chapter} в інших виданнях має номер ${chapter - 1}`
+      );
+    } else {
+      assert.equal(alt, null, `${id}: «${p.refUk}» — у Псалма ${chapter} номер однаковий всюди`);
+    }
+  }
+});
+
+test('англійське посилання завжди з одним номером', () => {
+  for (const [id, p] of psalms) {
+    const en = parseRef(p.refEn);
+    assert.equal(en.alt, null, `${id}: в англійському посиланні другий номер зайвий: «${p.refEn}»`);
+    const uk = parseRef(p.refUk);
+    assert.equal(
+      uk.chapter, en.chapter,
+      `${id}: основний номер псалма має збігатися з англійським — «${p.refUk}» проти «${p.refEn}»`
     );
+  }
+});
+
+test('пояснень нумерації в даних більше немає', () => {
+  for (const [id, p] of entries) {
+    assert.equal(p.numbering, undefined, `${id}: поле numbering прибрано зі застосунку`);
   }
 });
