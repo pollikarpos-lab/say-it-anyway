@@ -5,8 +5,9 @@ import { siteFoot, primaryBtn } from '../app/ui.js';
 import { progressNumbers, wordsSummary } from '../lib/words.js';
 import { plural, countOf } from '../lib/plural.js';
 import { track } from '../lib/analytics.js';
+import { ANSWERS, LABEL } from '../lib/real-talk.js';
 
-export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onWords, onSwitchRoute, draft, onResumeDraft, onDropDraft }) {
+export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onWords, onSwitchRoute, draft, onResumeDraft, onDropDraft, realTalk }) {
   const routeId = state.activeRoute || 'fear-7';
   const ROUTE = getRoute(routeId);
   const BUILT = builtDays(routeId);
@@ -71,6 +72,14 @@ export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onWords,
         h('button.btn.btn--quiet', { type: 'button', onclick: onDropDraft },
           'Почати цей день заново'),
       ) : null,
+
+      // ДЕНЬ 6: ЧИ СКАЗАЛА ЛЮДИНА ЦЕ ЖИВІЙ ЛЮДИНІ.
+      //
+      // Єдине питання про те, що сталося поза застосунком. Стоїть вище
+      // за числа, бо це важливіше за будь-яке число. Жодна з трьох
+      // відповідей не є програшем, і після відповіді питання зникає
+      // назавжди — повторно не нагадуємо.
+      realTalkCard(realTalk),
 
       // Числа показуємо лише тому, кому є що показати: три нулі першого
       // дня — це не мотивація, а докір.
@@ -193,6 +202,28 @@ export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onWords,
 }
 
 /** «2 хв 15 с» для довгого, «45 с» для короткого. Без дробів. */
+function realTalkCard(rt) {
+  if (!rt) return null;
+  if (rt.reply) {
+    return h('.card.card--lift', { style: { marginBottom: '22px' } },
+      h('p.eyebrow', 'День 6'),
+      h('p', { style: { marginBottom: 0, fontSize: '1.02rem' } }, rt.reply));
+  }
+  return h('.card.card--lift', { style: { marginBottom: '22px' } },
+    h('p.eyebrow', 'День 6'),
+    h('h3', { style: { marginTop: '2px' } }, 'Вдалося сказати це живій людині?'),
+    rt.line ? h('p.tiny', { style: { marginBottom: '14px' } },
+      'Фраза була: ', h('b', rt.line)) : null,
+    h('p.tiny', { style: { marginBottom: '14px' } },
+      'Питаємо один раз і більше не нагадуємо. Правильної відповіді тут немає.'),
+    // Рамка тут не прикраса: без неї три відповіді читаються як текст,
+    // а не як те, що можна натиснути. Та сама причина, що й у --line-strong.
+    ...ANSWERS.map(a => h('button.btn.btn--ghost.btn--center', {
+      type: 'button', onclick: () => rt.onAnswer(a), style: { marginBottom: '8px' },
+    }, LABEL[a])),
+  );
+}
+
 function fmtSpoken(seconds) {
   const s = Math.max(0, Math.round(seconds || 0));
   if (s < 60) return `${s} с`;

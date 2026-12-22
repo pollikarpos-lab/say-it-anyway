@@ -21,6 +21,10 @@ export const EVENTS = [
   'crisis_screen_shown','text_fallback_used','analysis_failed','route_chosen','route_peeked',
   'recording_too_quiet','speech_rate_changed','lesson_resumed',
   'words_opened','words_review_started',
+  // День 6: чи сказала людина це живій людині. Відповідь закодована в
+  // НАЗВІ події, а не в полі. Рядкове поле було б дверима для вільного
+  // тексту, а назви подій — закритий список, у який нічого не підсунеш.
+  'real_talk_asked','real_talk_said','real_talk_partly','real_talk_not_yet',
 ];
 
 const KEY = 'sia.events';

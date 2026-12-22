@@ -1503,6 +1503,44 @@ try {
   const errs = b.logs.filter(l => l.level === 'error' && !FONT_NOISE.test(l.text));
   // Найдешевша перевірка на цілий клас помилок: DOM перетворює null на текст
   // «null», і він мовчки з'являється на екрані. Те саме з undefined і NaN.
+  // ── День 6: розмова з живою людиною ───────────────────────────────
+  //
+  // Найсміливіший крок маршруту. Перевіряємо три речі, яких бракувало:
+  // план на екрані завершення, питання наступного разу, і те, що
+  // питання більше не повертається.
+  {
+    const seed = (days) => JSON.stringify({
+      version: 1, onboarded: true, name: 'Олег', region: 'us', comfort: 'few',
+      mode: 'christian', activeRoute: 'fear-7', activeDay: 6, completedDays: days,
+      savedPhrases: [], byRoute: {},
+      lessons: Object.fromEntries(days.map(d => [d, { completed: true, speechMs: 40000 }])),
+      consent: { voice: true, at: null }, privacy: { keepAudio: false },
+      recordings: {}, createdAt: null,
+    });
+    await b.goto(URL_BASE);
+    await b.eval(`localStorage.setItem('sia.v1', ${JSON.stringify(seed([1,2,3,4,5]))})`);
+    await b.goto(URL_BASE); await wait(500);
+    await b.eval(`location.hash='#/lesson/6'`); await wait(400);
+    await b.eval(`window.__SIA__.lesson.step = 15; window.__SIA__.render()`); await wait(350);
+    const done6 = await b.eval(text());
+    check('д6: сказано, кому можна сказати', has(done6, 'Кому можна сказати'));
+    check('д6: названа конкретна фраза', has(done6, "I've been carrying this alone"));
+    check('д6: є фраза на випадок «не зрозумів»', has(done6, 'Can you say that again'));
+
+    await b.goto(URL_BASE);
+    await b.eval(`localStorage.setItem('sia.v1', ${JSON.stringify(seed([1,2,3,4,5,6]))})`);
+    await b.goto(URL_BASE); await wait(600);
+    check('д6: наступного разу застосунок питає, чи вдалося',
+      has(await b.eval(text()), 'Вдалося сказати це живій людині'));
+    await b.eval(clickText('Не наважився')); await wait(350);
+    const after = await b.eval(text());
+    check('д6: відмова не звучить як докір', has(after, 'Нічого страшного'));
+    check('д6: питання зникло одразу', !has(after, 'Вдалося сказати це живій людині'));
+    await b.goto(URL_BASE); await wait(600);
+    check('д6: питання не повертається після перезавантаження',
+      !has(await b.eval(text()), 'Вдалося сказати це живій людині'));
+  }
+
   check('на жодному пройденому екрані не лишилося «null» / «undefined» / «NaN»',
     !strayValues.length, strayValues.join(' | ') || 'чисто');
 

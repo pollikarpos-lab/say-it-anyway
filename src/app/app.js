@@ -19,6 +19,7 @@ import { detectCrisis } from '../lib/safety.js';
 import { LandingScreen } from '../screens/landing.js';
 import { OnboardingScreen, ModeScreen, ONBOARDING_QUESTIONS, ONBOARDING_TOTAL } from '../screens/onboarding.js';
 import { RouteScreen } from '../screens/route-home.js';
+import { shouldAsk, recordAnswer, REPLY, EVENT } from '../lib/real-talk.js';
 import { LessonScreen, stepsOf, splitSentences } from '../screens/lesson.js';
 import { CrisisScreen } from '../screens/crisis.js';
 import { SettingsScreen, PrivacyScreen, ProgressScreen } from '../screens/settings.js';
@@ -48,6 +49,10 @@ let obIndex = 0;
 
 /** Ефемерний стан уроку. Аудіо живе ТІЛЬКИ тут, у пам'яті вкладки. */
 let ls = freshLesson();
+// Питання дня 6 ставиться один раз за сеанс, і відповідь на нього
+// показується один раз. Обидва прапорці живуть у пам'яті вкладки.
+let realTalkReply = null;
+let realTalkAsked = false;
 function freshLesson() {
   return {
     day: 1, step: 0, audioBlob: null, durationMs: 0, transcript: null, analysis: null,
@@ -163,7 +168,12 @@ function switchRoute(id) {
   ls = freshLesson();
   store.save(state);
 }
-function go(hash) { if (location.hash !== hash) location.hash = hash; else render(); }
+function go(hash) {
+  // Відповідь на питання дня 6 показується один раз: пішла з екрана —
+  // зникла. Інакше вона висіла б там наступного тижня.
+  if (hash !== '#/route') realTalkReply = null;
+  if (location.hash !== hash) location.hash = hash; else render();
+}
 export function rerender() { render(); }
 
 /* ---------------- router ---------------- */
@@ -303,8 +313,31 @@ function render() {
 }
 
 function routeHome() {
+  // День 6: питання про розмову з живою людиною. Живе тут, а не в
+  // уроці, бо ставиться НАСТУПНОГО разу, коли людина відкриє тему.
+  const l6 = getLesson(6, state.activeRoute);
+  const realTalk = realTalkReply
+    ? { reply: realTalkReply }
+    : shouldAsk(state, l6)
+      ? {
+          line: l6.realTalk.line,
+          onAnswer: (a) => {
+            state = recordAnswer(state, a);
+            store.save(state);
+            track(EVENT[a], { route: state.activeRoute || 'fear-7' });
+            realTalkReply = REPLY[a];
+            render();
+          },
+        }
+      : null;
+  if (realTalk && !realTalk.reply && !realTalkAsked) {
+    realTalkAsked = true;
+    track('real_talk_asked', { route: state.activeRoute || 'fear-7' });
+  }
+
   return RouteScreen({
     state,
+    realTalk,
     onSwitchRoute: (id) => {
       switchRoute(id);
       track('route_chosen', { route: id, source: 'route_switch' });

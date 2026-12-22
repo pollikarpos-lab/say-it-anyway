@@ -1169,7 +1169,9 @@ function completeStep(ctx, page) {
 
     h('.card',
       h('p.eyebrow', 'Один крок на сьогодні'),
-      h('p', { style: { marginBottom: 0, fontSize: '.95rem' } }, L.step[ctx.mode] || L.step.open)),
+      h('p', { style: { marginBottom: L.realTalk ? '14px' : 0, fontSize: '.95rem' } },
+        L.step[ctx.mode] || L.step.open),
+      realTalkPlan(L)),
 
     L.kind === 'monologue' ? comparisonBlock(ctx, secs) : null,
 
@@ -1180,6 +1182,35 @@ function completeStep(ctx, page) {
         h('i' + (ctx.completedDays.includes(i + 1) || i + 1 === L.day ? '.on' : '')))),
     ),
   ], actionbar(primaryBtn(ctx.nextDayLabel || 'На головну', ctx.onFinish || ctx.onExit, { arrow: '→' })));
+}
+
+/**
+ * План розмови з живою людиною — день 6.
+ *
+ * Найсміливіший крок маршруту досі звучав як «скажи це комусь» і лишав
+ * людину саму. Тут три речі, через які люди не роблять цього кроку:
+ * не знають КОМУ, не пам'ятають ЯКУ фразу, і бояться, що не зрозуміють
+ * і доведеться стояти мовчки.
+ */
+function realTalkPlan(L) {
+  const rt = L.realTalk;
+  if (!rt) return null;
+  return h('div',
+    h('p.tiny', { style: { marginBottom: '6px', fontWeight: 600 } }, 'Кому можна сказати'),
+    h('ul.list.tiny', { style: { marginBottom: '12px' } }, ...rt.who.map(w => h('li', w))),
+
+    h('p.tiny', { style: { marginBottom: '6px', fontWeight: 600 } }, 'З чого почати'),
+    h('.thought.thought--improved', { style: { marginBottom: '12px' } },
+      h('p.thought__text', { style: { fontSize: '1.1rem' } }, rt.line),
+      h('p.thought__note', rt.lineUk)),
+
+    rt.rescue ? h('div',
+      h('p.tiny', { style: { marginBottom: '6px', fontWeight: 600 } }, 'Якщо не зрозуміють'),
+      h('p.tiny', { style: { marginBottom: 0 } },
+        h('b', rt.rescue), ' — ', rt.rescueUk,
+        ' Цю фразу ти вже вчив у перший день. Її достатньо: не треба ні вибачатися, ні переходити на українську.'),
+    ) : null,
+  );
 }
 
 /* ---------------- утиліти ---------------- */
