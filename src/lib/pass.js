@@ -34,6 +34,33 @@ export function setPass(value) {
   try { store() && store().setItem(KEY, v); return true; } catch { return false; }
 }
 
+/**
+ * Позначка людини, зашита в перепустку.
+ *
+ * Навіщо. Прогрес лежить на сервері, але ключем до нього служить сама
+ * перепустка — а вона в localStorage. Почистила браузер і загубила
+ * посилання — тиждень роботи лишається на сервері недосяжним.
+ *
+ * Вихід простий: прогрес прив'язаний не до перепустки, а до цієї
+ * позначки. Нове посилання з тією самою позначкою відмикає той самий
+ * прогрес. Тому код варто показати людині заздалегідь.
+ *
+ * Сам по собі він нічого не відмикає: підпису в ньому немає.
+ * Повертає порожній рядок, якщо перепустки немає або вона зіпсована.
+ */
+export function passId() {
+  const part = getPass().split('.')[1];
+  if (!part) return '';
+  try {
+    const s = part.replace(/-/g, '+').replace(/_/g, '/');
+    const pad = s.length % 4 ? '='.repeat(4 - (s.length % 4)) : '';
+    const data = JSON.parse(decodeURIComponent(escape(atob(s + pad))));
+    return typeof data.id === 'string' ? data.id : '';
+  } catch {
+    return '';
+  }
+}
+
 /** Стирається разом з усіма даними — інакше «видалити все» було б неправдою. */
 export function clearPass() {
   try { store() && store().removeItem(KEY); } catch {}

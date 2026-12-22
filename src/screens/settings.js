@@ -3,7 +3,7 @@ import { topbar, actionbar, sheet, siteFoot, primaryBtn } from '../app/ui.js';
 import { MODES } from './onboarding.js';
 import { track, readLog } from '../lib/analytics.js';
 import { storageAvailable } from '../lib/storage.js';
-import { hasPass } from '../lib/pass.js';
+import { hasPass, passId } from '../lib/pass.js';
 import { buildInfo, buildLabel, isDirty, compareBuilds, fetchLiveBuild, forceRefresh } from '../lib/build.js';
 
 export function PrivacyScreen({ onBack, standalone, providerMode }) {
@@ -20,7 +20,11 @@ export function PrivacyScreen({ onBack, standalone, providerMode }) {
         h('.kv', h('span', 'Куди йде запис'), h('b', live ? 'На наш сервер → OpenAI' : 'Нікуди, демо-режим')),
         h('.kv', h('span', 'Прогрес'), h('b', storageAvailable() ? 'На пристрої' : 'Тільки в пам\'яті вкладки')),
         h('.kv', h('span', 'Прогрес на сервері'), h('b', hasPass() ? 'Так, без твоїх фраз' : 'Ні')),
+        passId() ? h('.kv', h('span', 'Код відновлення'), h('b', passId())) : null,
       ),
+      passId() ? h('p.tiny', { style: { marginTop: '8px' } },
+        'Якщо почистиш браузер або візьмеш інший телефон — назви цей код, і ми повернемо твої пройдені дні. Сам по собі він нічого не відмикає.',
+      ) : null,
       live ? h('div',
         h('h3', { style: { marginTop: '20px' } }, 'Хто ще бачить твою відповідь'),
         h('p.tiny', { style: { marginBottom: '10px' } },

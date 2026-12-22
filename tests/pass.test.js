@@ -98,3 +98,34 @@ test('A1: причина недоступності AI називається, �
     assert.match(fallbackReasonNote({ reason: r }), /набір правил/);
   }
 });
+
+// ── Код відновлення ─────────────────────────────────────────────────
+//
+// Прогрес на сервері прив'язаний не до перепустки, а до позначки людини.
+// Якщо застосунок уміє показати цю позначку, людина, яка почистила
+// браузер, може її назвати — і повернути свій тиждень.
+
+test('A1: код відновлення читається зі справжньої перепустки', async () => {
+  const { mintPass } = await import('../worker/access.js');
+  const pass = await mintPass('секрет-для-тесту', 'oksana', 60);
+  const { setPass, passId } = await mod();
+  await withWindow('https://app.example/', () => {
+    setPass(pass);
+    assert.equal(passId(), 'oksana');
+  });
+});
+
+test('A1: без перепустки коду немає, і нічого не падає', async () => {
+  const { passId } = await mod();
+  await withWindow('https://app.example/', () => {
+    assert.equal(passId(), '');
+  });
+});
+
+test('A1: зіпсована перепустка не дає вигаданого коду', async () => {
+  const { passId } = await mod();
+  await withWindow('https://app.example/', () => {
+    globalThis.window.localStorage.setItem('sia.pass', 'v1.не-база64.підпис');
+    assert.equal(passId(), '', 'краще порожньо, ніж код, якого немає');
+  });
+});
