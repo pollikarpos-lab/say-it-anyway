@@ -28,6 +28,17 @@ const clickText = (t, tag = 'button') => `(() => {
 })()`;
 const clickSel = (s) => `(() => { const e = document.querySelector(${JSON.stringify(s)}); if(!e) return false; e.click(); return true; })()`;
 const text = () => `document.getElementById('root').innerText`;
+/**
+ * Перемикання теми так, як це робить людина: дотик до зупинки на мапі,
+ * далі кнопка у віконці. Списку тем більше немає.
+ */
+async function switchRoute(b, title) {
+  await b.eval(`[...document.querySelectorAll('.isle')]
+    .find(x => x.textContent.includes(${JSON.stringify(title)})).click()`);
+  await new Promise(r => setTimeout(r, 300));
+  await b.eval(clickText('Перейти до цієї теми'));
+  await new Promise(r => setTimeout(r, 500));
+}
 /** Розкриває спойлер «Звідки цей текст» — <summary> не є кнопкою. */
 const openDetails = () => `(() => { const d = document.querySelector('.ref details'); if(!d) return false; d.open = true; return true; })()`;
 const strayValues = [];
@@ -172,35 +183,40 @@ try {
     await b.eval(`window.__SIA__.state.activeRoute === 'fear-7'
       && window.__SIA__.state.onboarded === true`));
   check('екрана вибору теми на старті більше немає', !has(homeTxt, 'З чого почнеш'));
-  check('анонс інших тем показано', has(homeTxt, 'Що далі'));
+  check('мапа тем показана', has(homeTxt, 'ШЛЯХ') || has(homeTxt, 'Шлях'));
   check('усі чотири замкнені теми названі',
     ['Далеко від дому', 'Хто я, коли всі попереду',
      'Помітити, що вже є', 'Те, що я роблю'].every(t => has(homeTxt, t)));
   // Число береться з самого контенту, а не вписується рукою: тем
-  // більшає, і тест із магічною четвіркою падав би на кожній новій темі,
+  // більшає, і тест із магічною вісімкою падав би на кожній новій темі,
   // не знайшовши жодної справжньої помилки.
-  const expectedPeeks = ROUTES.length - 1;
-  check(`анонсів рівно ${expectedPeeks} — активна тема себе не анонсує`,
-    await b.eval(`document.querySelectorAll('.peek').length === ${expectedPeeks}`));
+  check(`на мапі рівно ${ROUTES.length} зупинок`,
+    await b.eval(`document.querySelectorAll('.isle').length === ${ROUTES.length}`));
+  check('перша тема — та, якою людина йде зараз',
+    await b.eval(`document.querySelectorAll('.isle')[0].classList.contains('is-here')`));
+  check(`замкнених зупинок ${ROUTES.length - 1}`,
+    await b.eval(`document.querySelectorAll('.isle.is-locked').length === ${ROUTES.length - 1}`));
+  check('у непройденої теми зірки порожні',
+    await b.eval(`document.querySelector('.isle.is-here .isle__stars').textContent.trim() === '☆☆☆'`));
 
-  // Замкнене мусить бути замкненим. Картка анонсу — не кнопка: дотик
-  // розкриває опис і не сміє перемкнути тему.
-  await b.eval(`(() => {
-    const d = [...document.querySelectorAll('.peek')]
-      .find(x => x.textContent.includes('Далеко від дому'));
-    d.querySelector('summary').click();
-  })()`); await wait(250);
+  // Замкнене мусить бути замкненим. Зупинка показує, що попереду, і не
+  // сміє перемкнути тему.
+  await b.eval(`[...document.querySelectorAll('.isle')]
+    .find(x => x.textContent.includes('Далеко від дому')).click()`); await wait(300);
   const openedTxt = await b.eval(text());
-  check('анонс розкриває дні теми', has(openedTxt, 'Самітних — до дому'));
+  check('зупинка показує дні теми', has(openedTxt, 'Самітних — до дому'));
   check('сказано, коли тема відкриється', has(openedTxt, 'Відкриється після сьомого дня'));
-  check('дотик до анонсу НЕ перемикає тему',
+  check('у віконці замкненої теми немає кнопки переходу',
+    !has(openedTxt, 'Перейти до цієї теми'));
+  check('дотик до замкненої зупинки НЕ перемикає тему',
     await b.eval(`window.__SIA__.state.activeRoute === 'fear-7'`));
   // Поля події лежать ПЛОСКО, без вкладеного props — перший варіант цієї
   // перевірки шукав e.props.route і тому не бачив нічого.
-  check('дотик до анонсу записався як подія',
+  check('дотик до замкненої зупинки записався як подія',
     await b.eval(`(JSON.parse(localStorage.getItem('sia.events') || '[]') || [])
       .some(e => e.name === 'route_peeked' && e.route === 'alone-7')`));
-  await b.shot(SHOTS + '04-peek.png', { full: true });
+  await b.shot(SHOTS + '04-map.png', { full: true });
+  await b.eval(clickText('Закрити')); await wait(250);
 
   // Далі прогін іде першим маршрутом. Починаємо з чистого аркуша:
   // саме перезавантаження, а не render(), бо localStorage.clear() не
@@ -702,11 +718,18 @@ try {
   // маршруту — до цього моменту застосунок міг лишитися на іншому екрані.
   await b.eval(`location.hash = '#/route'`); await wait(500);
   const routeHome = await b.eval(text());
-  check('після фіналу видно іншу тему', has(routeHome, 'Інша тема') && has(routeHome, 'Далеко від дому'));
+  check('після фіналу інші теми на мапі відкриті',
+    has(routeHome, 'Далеко від дому')
+    && await b.eval(`document.querySelectorAll('.isle.is-locked').length === 0`));
+  check('пройдена тема має щонайменше одну зірку',
+    await b.eval(`document.querySelector('.isle.is-here .isle__stars').textContent.includes('★')`));
   check('двері з\'являються ЛИШЕ після завершення',
     await b.eval(`window.__SIA__.state.completedDays.length === 7`));
 
-  await b.eval(clickText('Далеко від дому', '.choice')); await wait(500);
+  // Перемикання теми тепер іде через віконце зупинки, а не через список.
+  await b.eval(`[...document.querySelectorAll('.isle')]
+    .find(x => x.textContent.includes('Далеко від дому')).click()`); await wait(300);
+  await b.eval(clickText('Перейти до цієї теми')); await wait(500);
   const r2 = await b.eval(text());
   check('маршрут перемкнувся', await b.eval(`window.__SIA__.state.activeRoute === 'alone-7'`));
   check('другий маршрут має власну обіцянку', has(r2, 'найважче в житті тут'));
@@ -913,20 +936,23 @@ try {
       && window.__SIA__.state.byRoute['alone-7'].completedDays.length === 7`));
   const bothDone = await b.eval(text());
   // Непройдені теми ще є, тож двері мусять лишатися дверима.
-  check('після двох тем пропонуються наступні, ще не пройдені',
-    has(bothDone, 'Інша тема') && has(bothDone, 'Хто я, коли всі попереду')
-    && has(bothDone, 'Помітити, що вже є') && has(bothDone, 'Те, що я роблю'));
-  check('пройдена тема показана як пройдена, а не як нова',
-    has(bothDone, 'Пройдено днів: 7'));
+  check('після двох тем на мапі видно наступні, ще не пройдені',
+    ['Хто я, коли всі попереду', 'Помітити, що вже є', 'Те, що я роблю']
+      .every(t => has(bothDone, t)));
+  check('пройдені теми на мапі позначені як пройдені',
+    await b.eval(`document.querySelectorAll('.isle.is-done').length === 2`));
+  check('у пройдених тем є зірки',
+    await b.eval(`[...document.querySelectorAll('.isle.is-done .isle__stars')]
+      .every(e => e.textContent.includes('★'))`));
   await b.shot(SHOTS + '83-route2-complete.png', { full: true });
 
   // Повернення до першого маршруту не мусить нічого стерти. Перемикаємося
   // так само, як людина, — карткою теми, а не викликом зсередини.
-  await b.eval(clickText('Не бійся говорити', '.choice')); await wait(500);
+  await switchRoute(b, 'Не бійся говорити');
   check('повернення в перший маршрут зберігає його прогрес',
     await b.eval(`window.__SIA__.state.completedDays.length === 7
       && window.__SIA__.state.activeRoute === 'fear-7'`));
-  await b.eval(clickText('Далеко від дому', '.choice')); await wait(500);
+  await switchRoute(b, 'Далеко від дому');
   check('і прогрес другого теж на місці',
     await b.eval(`window.__SIA__.state.completedDays.length === 7
       && window.__SIA__.state.activeRoute === 'alone-7'`));
@@ -937,7 +963,7 @@ try {
      перша відкрита відповідь), далі показовим режимом відкриваємо день 7
      і перевіряємо картку порівняння — день 3 до неї вже записаний.
      ═══════════════════════════════════════════ */
-  await b.eval(clickText('Хто я, коли всі попереду', '.choice')); await wait(500);
+  await switchRoute(b, 'Хто я, коли всі попереду');
   const r3 = await b.eval(text());
   check('третій маршрут відкрився',
     await b.eval(`window.__SIA__.state.activeRoute === 'compare-7'`));
@@ -1096,7 +1122,7 @@ try {
      Перевіряємо те, що ламалося раніше саме на нових маршрутах: власні
      уривки, власні id слотів у рамці й власний демо-текст.
      ═══════════════════════════════════════════ */
-  await b.eval(clickText('Помітити, що вже є', '.choice')); await wait(500);
+  await switchRoute(b, 'Помітити, що вже є');
   check('четвертий маршрут відкрився',
     await b.eval(`window.__SIA__.state.activeRoute === 'joy-7'`));
   const r4 = await b.eval(text());
@@ -1418,7 +1444,7 @@ try {
       home.slice(0, 200));
     check('головна: секунди мовлення, а не мілісекунди', has(home, '21 с'));
     // «Ще 7 теми» прожило доти, доки тем було три.
-    check('головна: число й форма слова збігаються', has(home, 'Ще 7 тем,') && !has(home, 'Ще 7 теми'));
+    check('головна: число й форма слова збігаються', has(home, '8 тем,') && !has(home, '8 теми'));
     check('головна: немає горизонтального скролу',
       await b.eval('document.documentElement.scrollWidth <= window.innerWidth + 1'));
     sweepStray('твої слова / головна', home);
@@ -1476,7 +1502,9 @@ try {
   await waitFor(`document.getElementById('root').innerText.includes('показовий режим')`,
     { label: 'усі теми' });
   const allTxt = await b.eval(text());
-  check('показовий режим: усі теми відкриті з головної', has(allTxt, 'Усі теми — показовий режим'));
+  check('показовий режим: названий вголос', has(allTxt, 'показовий режим'));
+  check('показовий режим: на мапі немає замкнених зупинок',
+    await b.eval(`document.querySelectorAll('.isle.is-locked').length === 0`));
   check('показовий режим: замкнених анонсів уже немає',
     !has(allTxt, 'Відкриється після сьомого дня'));
   check('показовий режим: сьомий день доступний одразу',
@@ -1490,10 +1518,10 @@ try {
   await b.eval(`localStorage.clear(); const s = window.__SIA__.state;
     s.onboarded = true; s.mode = 'open'; s.unlockAll = false;
     s.completedDays = []; s.byRoute = {}; window.__SIA__.go('#/route'); window.__SIA__.render(); true`);
-  await waitFor(`document.getElementById('root').innerText.includes('Що далі')`, { label: 'звичайний режим' });
+  await waitFor(`document.querySelectorAll('.isle.is-locked').length > 0`, { label: 'звичайний режим' });
   const lockedTxt = await b.eval(text());
   check('без параметра теми лишаються замкненими',
-    has(lockedTxt, 'Вони відкриються, коли ти пройдеш цю') && !has(lockedTxt, 'показовий режим'),
+    has(lockedTxt, 'Наступна відкриється, коли пройдеш цю') && !has(lockedTxt, 'показовий режим'),
     lockedTxt.slice(0, 160));
   check('без параметра сьомий день замкнений',
     await b.eval(`document.querySelectorAll('.day')[6].disabled === true`));

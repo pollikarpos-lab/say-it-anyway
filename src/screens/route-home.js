@@ -1,7 +1,9 @@
 import { h, icon } from '../lib/dom.js';
 import { getRoute, ROUTES } from '../content/routes.js';
 import { isDayUnlocked, builtDays, routeComplete } from '../content/lessons.js';
-import { siteFoot, primaryBtn } from '../app/ui.js';
+import { siteFoot, primaryBtn, sheet } from '../app/ui.js';
+import { islandMap, starRow } from './island-map.js';
+import { starsFor, starFacts } from '../lib/stars.js';
 import { progressNumbers, wordsSummary } from '../lib/words.js';
 import { plural, countOf } from '../lib/plural.js';
 import { track } from '../lib/analytics.js';
@@ -36,7 +38,42 @@ export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onWords,
   const nums = progressNumbers(state);
   const words = wordsSummary(state);
 
-  return h('.screen',
+  // Віконце зупинки: обіцянка теми, її зірки й сім днів. Замкнену
+  // показуємо так само повно — мовчати про те, що попереду, означає
+  // виглядати застосунком на тиждень.
+  let dialog = null;
+  const closeIsle = () => { if (dialog) { dialog.remove(); dialog = null; } };
+  const openIsle = (id, kind) => {
+    const r = ROUTES.find(x => x.id === id);
+    if (!r) return;
+    if (kind === 'locked') track('route_peeked', { route: id });
+    const { stars } = starsFor(state, id);
+    closeIsle();
+    dialog = sheet({
+      title: r.title,
+      body: h('div',
+        h('p.tiny', { style: { marginBottom: '10px' } }, r.promise),
+        starRow(stars),
+        h('ul.starfacts', ...starFacts(state, id).map(f =>
+          h('li' + (f.got ? '' : '.no'), h('b', f.got ? '★' : '☆'), h('span', f.text)))),
+        h('p.eyebrow', { style: { marginTop: '16px' } }, 'Сім днів'),
+        h('ol.peek__days', ...r.days.map(d => h('li', d.title))),
+      ),
+      actions: [
+        kind === 'locked'
+          ? h('p.tiny', { style: { marginBottom: '10px' } }, 'Відкриється після сьомого дня цієї теми.')
+          : (id === (state.activeRoute || 'fear-7')
+              ? null
+              : primaryBtn('Перейти до цієї теми',
+                  () => { closeIsle(); onSwitchRoute && onSwitchRoute(id); }, { arrow: '→' })),
+        h('button.btn.btn--quiet', { type: 'button', onclick: closeIsle }, 'Закрити'),
+      ].filter(Boolean),
+      onClose: closeIsle,
+    });
+    root.appendChild(dialog);
+  };
+
+  const root = h('.screen',
     h('header.topbar',
       h('.topbar__spacer'),
       h('.topbar__title', ROUTE.title),
@@ -105,56 +142,25 @@ export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onWords,
         h('p.trophy__foot', 'Тиждень тому цих розмов не було.'),
       ) : null,
 
-      // Фінал маршруту — це двері, а не глухий кут. Інші теми показуємо
-      // тільки тому, хто дійшов до кінця: інакше людина розпорошиться
-      // між п'ятьма початками й не закінчить жодного.
-      // Коли всі інші теми теж пройдені, заголовок «Інша тема» обіцяв би
-      // нове там, де нового немає. Тоді це просто перехід назад.
-      showAll && ROUTES.length > 1 ? h('div', { style: { marginBottom: '24px' } },
-        h('p.eyebrow', !finished ? 'Усі теми — показовий режим'
-          : ROUTES.filter(r => r.id !== routeId).every(r => doneIn(r.id).length > 0)
-          ? 'Пройдені теми' : 'Інша тема'),
-        ...ROUTES.filter(r => r.id !== routeId).map(r => {
-          const n = doneIn(r.id).length;
-          return h('button.choice', {
-            type: 'button',
-            onclick: () => onSwitchRoute && onSwitchRoute(r.id),
-          }, h('.choice__dot'), h('.choice__body',
-            h('b', r.title),
-            h('span', n ? `Пройдено днів: ${n}` : r.blurb || r.promise),
-          ));
-        }),
-      ) : null,
-
-      // Анонс інших тем. Видно ЗАВЖДИ, відкрити не можна.
+      // МАПА ТЕМ.
       //
-      // Правило «одна сімка за раз» лишається: двері відчиняються лише
-      // тому, хто дійшов до кінця. Але мовчати про те, що попереду є ще
-      // двадцять вісім днів, — значить виглядати застосунком на тиждень
-      // і на цьому закінчитися.
+      // Раніше тут було два різні списки: згорнуті анонси замкнених тем
+      // і окремий перемикач пройдених. Людина бачила або порожнечу з
+      // замочками, або перелік. Тепер це один шлях із восьми зупинок,
+      // де видно, де вона зараз і що попереду.
       //
-      // Дотик до анонсу — це і є вимірювання інтересу. Він коштує людині
-      // нічого й каже нам більше, ніж завершення відкритої теми: з
-      // п'ятнадцятьма тестувальниками п'ять відкритих тем дали б по три
-      // людини на тему, тобто нуль сигналу по кожній.
-      !showAll && ROUTES.length > 1 ? h('div', { style: { marginTop: '26px', marginBottom: '6px' } },
-        h('p.eyebrow', 'Що далі'),
-        h('p.tiny', { style: { marginBottom: '12px' } },
-          `Ще ${countOf(ROUTES.length - 1, 'тема', 'теми', 'тем')}, по сім днів кожна. Вони відкриються, коли ти пройдеш цю — по одній за раз.`),
-        ...ROUTES.filter(r => r.id !== routeId).map(r => h('details.peek', {
-          ontoggle: (e) => { if (e.target.open) track('route_peeked', { route: r.id }); },
-        },
-          h('summary.peek__head',
-            h('.peek__lock', icon('lock', 14)),
-            h('.peek__body',
-              h('b', r.title),
-              h('span', r.blurb),
-            ),
-          ),
-          h('p.peek__promise', r.promise),
-          h('ol.peek__days', ...r.days.map(d => h('li', `${d.title}`))),
-          h('p.peek__foot', 'Відкриється після сьомого дня цієї теми.'),
-        )),
+      // Правило «одна сімка за раз» не змінилося: замкнена зупинка
+      // відкриває віконце з обіцянкою й переліком днів, але не впускає.
+      // Дотик до неї так само рахується як сигнал інтересу.
+      ROUTES.length > 1 ? h('div', { style: { marginTop: '22px', marginBottom: '8px' } },
+        // У показовому режимі це сказано вголос: людина має знати, що
+        // бачить усе відкритим не тому, що пройшла.
+        h('p.eyebrow', showAll && !finished ? 'Шлях — показовий режим' : 'Шлях'),
+        h('p.tiny', { style: { marginBottom: '10px' } },
+          showAll
+            ? `${countOf(ROUTES.length, 'тема', 'теми', 'тем')}, по сім днів кожна. Можна йти в будь-якому порядку.`
+            : `${countOf(ROUTES.length, 'тема', 'теми', 'тем')}, по сім днів кожна. Наступна відкриється, коли пройдеш цю.`),
+        islandMap({ state, showAll, doneIn, onPick: openIsle }),
       ) : null,
 
       h('.route', ...ROUTE.days.map(d => {
@@ -199,6 +205,7 @@ export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onWords,
       siteFoot(),
     )),
   );
+  return root;
 }
 
 /** «2 хв 15 с» для довгого, «45 с» для короткого. Без дробів. */

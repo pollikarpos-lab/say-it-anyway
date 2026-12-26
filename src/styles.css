@@ -833,3 +833,48 @@ em, .serif-em {
 .sb__w:active { transform: scale(.97); }
 .sb__w.is-wrong { border-color: var(--danger); color: var(--danger); }
 .sb__empty { color: var(--muted); font-size: .9rem; align-self: center; }
+
+/* ---------- Мапа тем ----------
+   Вісім тем як зупинки на дорозі, а не список із замочками. Навмисно
+   спокійна: ні мультяшного моря, ні фанфар. Той самий тон, що й усюди,
+   просто видно шлях. */
+.isles { position: relative; padding: 6px 0 2px; }
+.isle {
+  position: relative; display: grid; grid-template-columns: 56px 1fr; gap: 14px;
+  align-items: center; width: 100%; text-align: left;
+  padding: 10px 12px; margin-bottom: 6px;
+  background: transparent; border: 0; border-radius: var(--radius-s);
+}
+/* Пунктир, що веде від попередньої зупинки до цієї. Шлях прямий:
+   зигзаг додавав руху, але не додавав змісту. */
+.isle::before {
+  content: ""; position: absolute; left: 39px; top: -5px; width: 2px; height: 20px;
+  background: repeating-linear-gradient(var(--line-strong) 0 4px, transparent 4px 8px);
+}
+.isle:first-child::before { display: none; }
+.isle__dot {
+  width: 56px; height: 56px; border-radius: 999px; flex: none;
+  display: grid; place-items: center;
+  background: var(--surface); border: 1.5px solid var(--line-strong);
+  color: var(--ink-2); font-weight: 680; font-size: 1.05rem;
+}
+.isle.is-here .isle__dot { background: var(--accent); border-color: var(--accent); color: #FFFDF3; }
+.isle.is-done .isle__dot { background: var(--sage-soft); border-color: var(--sage); color: var(--accent); }
+.isle.is-locked .isle__dot { background: var(--surface-2); color: var(--muted); }
+.isle.is-locked .isle__dot svg { width: 18px; height: 18px; }
+.isle__body { min-width: 0; }
+.isle__name { display: block; font-weight: 580; font-size: 1rem; letter-spacing: -.01em; }
+.isle.is-locked .isle__name { color: var(--muted); }
+.isle__meta { display: block; font-size: .78rem; color: var(--muted); margin-top: 2px; }
+.isle__stars { display: block; font-size: .9rem; letter-spacing: .12em; color: var(--sage); margin-top: 3px; }
+/* Порожня зірка — ІНШИЙ ЗНАК, а не інший колір: відтінком різницю
+   видно не всім і не на сонці. */
+.isle__stars i { font-style: normal; color: var(--muted); }
+.isle:active { background: var(--surface-2); }
+
+/* Факти під зірками у віконці теми. */
+.starfacts { margin: 12px 0 0; padding: 0; list-style: none; }
+.starfacts li { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; font-size: .92rem; }
+.starfacts li b { flex: none; width: 1.2em; color: var(--sage); }
+.starfacts li.no { color: var(--muted); }
+.starfacts li.no b { color: var(--line-strong); }
