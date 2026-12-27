@@ -12,6 +12,8 @@
 // Надсилання працює ТІЛЬКИ на справжньому домені. На localhost події
 // лишаються локальними — щоб розробка й тести не засмічували статистику.
 
+import { liveMode } from './live-mode.js';
+
 export const EVENTS = [
   'landing_viewed','onboarding_started','onboarding_completed','lesson_started',
   'consent_accepted','microphone_permission_granted','microphone_permission_denied',
@@ -34,7 +36,10 @@ const MAX = 300;
 // Поля, які дозволено класти в props. Усе інше відкидається — це технічний
 // запобіжник проти випадкового витоку тексту відповіді в аналітику.
 export const ALLOWED_PROPS = new Set([
-  'day','mode','ms','durationMs','count','reason','provider','source','ok','step','kind','rate',
+  // «mode» тут НЕМАЄ навмисно: його значення — christian або open,
+  // тобто позначка віри. Випадковий номер пристрою не робить такі дані
+  // анонімними, а користі з них для воронки нуль.
+  'day','ms','durationMs','count','reason','provider','source','ok','step','kind','rate',
   // Id маршруту — короткий фіксований рядок («fear-7»), не вільний текст.
   // Потрібен, щоб бачити, з якої теми люди починають: саме заради цього
   // з'явився вибір теми на старті.
@@ -88,9 +93,11 @@ export function deviceId() {
   } catch { return 'd-unknown'; }
 }
 
+// Та сама умова, що й у провайдерів: без перепустки застосунок для
+// людини в демо-режимі, і події лишаються в браузері — рівно так, як
+// обіцяно на екрані приватності.
 function sendingEnabled() {
-  const c = (typeof window !== 'undefined' && window.__SIA_CONFIG__) || {};
-  return c.providerMode === 'http' && !!c.apiBaseUrl;
+  return liveMode();
 }
 
 function queue(ev) {

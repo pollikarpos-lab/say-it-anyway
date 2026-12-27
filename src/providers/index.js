@@ -1,7 +1,7 @@
 import { createMockStt, createMockLlm, createBrowserTts } from './mock.js';
 import { createHttpStt, createHttpLlm, createHttpTts } from './http.js';
 import { getLesson } from '../content/lessons.js';
-import { hasPass } from '../lib/pass.js';
+import { liveMode } from '../lib/live-mode.js';
 
 /**
  * Конфіг читається з window.__SIA_CONFIG__ (файл config.js, який кладе
@@ -19,7 +19,7 @@ export function getProviders() {
   // правилами працюють, а платні запити просто не відбуваються. Так
   // публічний демонстраційний режим лишається безпечним — не тому, що
   // сервер відмовить, а тому, що звернення немає.
-  const useHttp = mode === 'http' && !!apiBaseUrl && hasPass();
+  const useHttp = liveMode();
   return {
     mode: useHttp ? 'http' : 'mock',
     // Демо-текст береться за днем І за маршрутом. Тільки за днем — означало

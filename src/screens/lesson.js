@@ -976,8 +976,14 @@ function savePhraseStep(ctx, page, next) {
   return page([
     h('p.eyebrow', { style: { marginTop: '18px' } }, 'Забрати з собою'),
     h('h2', 'Одна фраза ', h('em', 'на повторення.')),
+    // Чесно про те, ЩО саме зберігається. Речення беруться з
+    // природнішої версії, а не з того, що людина сказала дослівно.
+    // Називати це «моя фраза» було неправдою, і вона ж повторювалася
+    // потім на екрані «Твої слова».
     h('p.muted', { style: { marginBottom: '20px' } },
-      'Вибери речення, яке хочеш уміти сказати не думаючи. Воно повернеться в наступних днях.'),
+      unchecked
+        ? 'Вибери речення, яке хочеш уміти сказати не думаючи. Це твої слова як є — правила в них нічого не змінили.'
+        : 'Вибери речення, яке хочеш уміти сказати не думаючи. Це природніший варіант твоєї думки, а не те, що ти сказав дослівно.'),
     unchecked
       ? h('.card', { style: { borderColor: 'var(--clay)', marginBottom: '16px' } },
           h('p.tiny', { style: { marginBottom: 0 } },
@@ -992,7 +998,7 @@ function savePhraseStep(ctx, page, next) {
           h('b', { style: { fontWeight: 500, fontFamily: 'var(--font-serif)', fontSize: '1.02rem' } }, s)))))
       : h('p.muted', 'Немає з чого вибрати.'),
   ], actionbar(
-    primaryBtn('Зберегти мою фразу', () => { ctx.savePhrase(picked); next(); }, { arrow: '🔖' }),
+    primaryBtn('Зберегти цю фразу', () => { ctx.savePhrase(picked, !unchecked); next(); }, { arrow: '🔖' }),
     h('button.btn.btn--quiet', { type: 'button', onclick: next }, 'Пропустити'),
   ));
 }

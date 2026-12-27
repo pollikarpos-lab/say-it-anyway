@@ -67,13 +67,25 @@ test('приклад із кількох речень у гру не потра�
   assert.equal(playable(W('I keep thinking about it...')), true, 'три крапки в кінці — це одне речення');
 });
 
-test('колода бере спершу те, що людина вже казала сама', () => {
-  const deck = buildDeck([
-    W('I have not told anyone about this yet.', false),
-    W('I have been carrying this alone for months.', true),
-  ], 2, 0);
-  assert.equal(deck[0].used, true, 'своє — першим');
-  assert.equal(deck.length, 2);
+test('колода показує ВСЕ придатне, а не лише вжите', () => {
+  // Та сама помилка, що була в reviewDeck: поділ на «вжите / решту»
+  // працював як фільтр, і незнайомі речення не з'являлися взагалі.
+  const w = [];
+  for (let i = 0; i < 20; i++) {
+    w.push({ key: 'k' + i, en: 'E', uk: 'U', used: i < 12,
+      example: 'I have been saying this thing out loud ' + i + '.' , day: 1 });
+  }
+  const size = 5;
+  const seen = new Set();
+  let round = 0;
+  for (let session = 0; session < Math.ceil(w.length / size); session++) {
+    const deck = buildDeck(w, size, round);
+    round += deck.length;
+    deck.forEach(x => seen.add(x.key));
+  }
+  assert.equal(seen.size, w.length, `видно ${seen.size} з ${w.length}`);
+  assert.equal([...seen].filter(k => Number(k.slice(1)) >= 12).length, 8,
+    'невжиті речення не мають губитися');
 });
 
 test('кожна картка колоди несе і правильний порядок, і перемішаний', () => {

@@ -83,25 +83,32 @@ export function wordsSummary(state) {
   };
 }
 
+/** Прокручування списку на `seed` позицій. Детерміноване. */
+export function rotate(arr, seed = 0) {
+  if (!Array.isArray(arr) || arr.length === 0) return [];
+  const s = ((Math.trunc(seed) % arr.length) + arr.length) % arr.length;
+  return arr.slice(s).concat(arr.slice(0, s));
+}
+
 /**
  * Колода на повторення.
  *
- * Спершу те, що людина вже вживала: повторювати своє корисніше, ніж
- * зубрити незнайоме. Далі — решта. Прокручування за `seed` робить так,
- * що наступного разу колода інша, навіть якщо нічого не змінилося.
+ * РАНІШЕ ТУТ БУЛА ПОМИЛКА, і дорога. Колода складалася як
+ * `rotate(вжите).concat(rotate(невжите)).slice(0, size)` — задумано як
+ * «спершу своє», а насправді як фільтр: коли вжитого набиралося більше
+ * за розмір колоди, невжите не з'являлося ВЗАГАЛІ. На 21 конструкції,
+ * з яких 12 вжиті, за шість заходів людина бачила ті самі 12 і жодної
+ * з дев'яти незнайомих.
+ *
+ * Тому тепер — просте прокручування по всьому списку. За
+ * ceil(n / size) заходів видно кожну конструкцію, і це перевірено
+ * тестом. «Своє спершу» коштувало б нам того, заради чого повторення
+ * взагалі існує.
  */
 export function reviewDeck(words, size = 7, seed = 0) {
   const list = Array.isArray(words) ? words : [];
   if (list.length === 0) return [];
-  const used = list.filter(w => w.used);
-  const rest = list.filter(w => !w.used);
-  const rotate = (arr) => {
-    if (arr.length === 0) return arr;
-    const s = ((Math.trunc(seed) % arr.length) + arr.length) % arr.length;
-    return arr.slice(s).concat(arr.slice(0, s));
-  };
-  const pool = rotate(used).concat(rotate(rest));
-  return pool.slice(0, Math.max(0, size));
+  return rotate(list, seed).slice(0, Math.max(0, size));
 }
 
 /**

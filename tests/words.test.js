@@ -77,18 +77,39 @@ test('підсумок рахує окремо показане й сказан�
   assert.ok(s.used <= s.total, 'сказаного не може бути більше, ніж показаного');
 });
 
-test('колода починається зі сказаного й прокручується', () => {
-  const w = collectWords(sampleState());
-  const first = reviewDeck(w, 4, 0);
-  assert.equal(first.length, 4);
-  assert.equal(first.slice(0, 4).filter(x => x.used).length, 4, 'спершу те, що людина вже казала');
-
-  const second = reviewDeck(w, 4, 1);
-  assert.notDeepEqual(second.map(x => x.key), first.map(x => x.key), 'наступного разу інша колода');
+test('колода показує ВСЕ: незнайоме не можна сховати', () => {
+  // Найдорожча помилка цього файлу. Колода складалася як «спершу
+  // вжите, потім решта» і відрізалася до розміру — тобто поки вжитого
+  // більше за колоду, невжите не показувалося ЖОДНОГО разу. Людина
+  // повторювала те, що вже вміє, і не бачила того, чого не вміє.
+  const w = [];
+  for (let i = 0; i < 21; i++) {
+    w.push({ key: 'k' + i, en: 'E' + i, uk: 'U' + i, example: 'x', used: i < 12, day: 1 });
+  }
+  const size = 7;
+  const seen = new Set();
+  let round = 0;
+  for (let session = 0; session < Math.ceil(w.length / size); session++) {
+    const deck = reviewDeck(w, size, round);
+    round += deck.length;
+    deck.forEach(x => seen.add(x.key));
+  }
+  assert.equal(seen.size, w.length,
+    `за ${Math.ceil(w.length / size)} заходи має бути видно всі ${w.length}, а видно ${seen.size}`);
+  assert.equal([...seen].filter(k => Number(k.slice(1)) >= 12).length, 9,
+    'жодна невжита конструкція не має загубитися');
 
   assert.deepEqual(reviewDeck([], 7, 0), []);
   assert.equal(reviewDeck(w, 100, 0).length, w.length, 'більше, ніж є, колода не вигадує');
   assert.deepEqual(reviewDeck(null, 7, 0), []);
+});
+
+test('колода не починається щоразу з того самого місця', () => {
+  const w = collectWords(sampleState());
+  const first = reviewDeck(w, 4, 0);
+  const second = reviewDeck(w, 4, first.length);
+  assert.notDeepEqual(second.map(x => x.key), first.map(x => x.key),
+    'наступного разу колода має зрушити');
 });
 
 test('числа на головній рахують усі теми, а не лише відкриту', () => {

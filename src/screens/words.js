@@ -26,7 +26,7 @@ function speakBtn(tts, text, size = 17) {
   return b;
 }
 
-export function WordsScreen({ state, tts, onBack }) {
+export function WordsScreen({ state, tts, onBack, onRound }) {
   const words = collectWords(state);
   const phrases = collectPhrases(state);
   const sum = wordsSummary(state);
@@ -35,9 +35,16 @@ export function WordsScreen({ state, tts, onBack }) {
   const body = h('.flow.pad-bottom');
   const root = h('.screen', topbar({ onBack, title: 'Твої слова' }), body);
 
-  // Лічильник повторень живе лише поки відкритий екран: колода щоразу
-  // прокручується, щоб не показувати ті самі сім конструкцій.
-  let round = 0;
+  // Місце в колоді ПЕРЕЖИВАЄ вихід з екрана.
+  //
+  // Раніше лічильник обнулявся щоразу, коли людина сюди заходила, — і
+  // колода щоразу починалася з тих самих конструкцій. Тепер позиція
+  // зберігається в стані, тож наступного дня повторення йде далі, а не
+  // по колу.
+  const practice = (state.practice && typeof state.practice === 'object') ? state.practice : {};
+  let round = Number(practice.review) || 0;
+  let buildRound = Number(practice.build) || 0;
+  const remember = (kind, value) => { if (onRound) onRound(kind, value); };
 
   const wordCard = (w) => h('.phrase',
     h('.phrase__row',
@@ -97,11 +104,16 @@ export function WordsScreen({ state, tts, onBack }) {
 
       phrases.length ? h('div',
         h('p.eyebrow', { style: { marginTop: '26px' } }, 'Твої речення'),
+        // Раніше тут було написано «ми їх не виправляємо — вони твої».
+        // Насправді на збереження пропонується саме природніший
+        // варіант. Думка твоя, формулювання підправлене — так і кажемо.
         h('p.tiny', { style: { marginBottom: '12px' } },
-          'Це те, що ти сказав сам. Ми їх не перекладаємо й не виправляємо — вони твої.'),
+          'Думка тут твоя. Формулювання — природніший варіант, який ти сам обрав на екрані «Забрати з собою». Ми їх не перекладаємо.'),
         ...phrases.map(p => h('.layer.layer--you', { style: { marginBottom: '10px' } },
           h('p', { style: { marginBottom: '4px', fontFamily: 'var(--font-serif)', fontSize: '1.08rem' } }, p.text),
-          h('.tiny', { style: { opacity: .8 } }, `${p.routeTitle} · день ${p.day}`),
+          h('.tiny', { style: { opacity: .8 } },
+            `${p.routeTitle} · день ${p.day}`,
+            p.edited === false ? ' · твої слова як є' : ''),
         )),
       ) : null,
 
@@ -112,6 +124,7 @@ export function WordsScreen({ state, tts, onBack }) {
   function renderDeck() {
     const deck = reviewDeck(words, 7, round);
     round += deck.length;
+    remember('review', round);
     let i = 0;
     let open = false;
 
@@ -170,8 +183,9 @@ export function WordsScreen({ state, tts, onBack }) {
    * можна зі словами. З відповіддю людини про її страх — ні.
    */
   function renderBuild() {
-    const deck = buildDeck(words, 5, round);
-    round += deck.length;
+    const deck = buildDeck(words, 5, buildRound);
+    buildRound += deck.length;
+    remember('build', buildRound);
     let i = 0;
     let placed = [];   // індекси взятих слів у порядку, у якому людина їх клала
     let checked = false;

@@ -118,6 +118,51 @@ export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onWords,
       // назавжди — повторно не нагадуємо.
       realTalkCard(realTalk),
 
+      // ДНІ — ОДРАЗУ ПІД ШАПКОЮ.
+      //
+      // Доступний день — єдина дія, заради якої людина відкрила
+      // застосунок. Він стояв під числами, трофеєм і мапою, тобто за
+      // екран прокручування. Усе, що пояснює й підбадьорює, тепер
+      // нижче: спершу те, що можна зробити, потім те, що вже зроблено.
+      h('.route', ...ROUTE.days.map(d => {
+        const isDone = done.has(d.day);
+        const built = BUILT.includes(d.day);
+        const isReady = built && isDayUnlocked(d.day, state.completedDays || [], state.unlockAll, routeId);
+        const cls = isDone ? 'is-done' : isReady ? 'is-active' : 'is-locked';
+        return h(`button.day.${cls}`, {
+          type: 'button',
+          disabled: !isReady,
+          onclick: isReady ? () => onOpenDay(d.day) : undefined,
+          'aria-label': `День ${d.day}: ${d.title}${isReady || isDone ? '' : built ? ' — відкриється далі' : ' — готується'}`,
+        },
+          h('.day__rail',
+            h('.day__node', isDone ? icon('check', 18) : isReady ? String(d.day) : icon('lock', 15)),
+            h('.day__line'),
+          ),
+          h('.day__card',
+            h('.day__title', `День ${d.day}. ${d.title}`),
+            // Для ще не написаних днів посилання немає, і голий прочерк у рядку
+            // виглядає як забуте поле. Показуємо тільки те, що справді є.
+            h('.day__meta', d.ref && d.ref !== '—' ? [d.ref, ' · ', d.subtitle] : d.subtitle),
+            isReady || isDone
+              ? h('.tiny', { style: { marginTop: '8px' } }, d.blurb)
+              : built
+                ? h('.tiny', { style: { marginTop: '8px' } }, `Відкриється, коли пройдеш день ${d.day - 1}.`)
+                : h('.tiny', { style: { marginTop: '8px' } }, 'Ще готується — контент цього дня не написаний.'),
+            isDone ? h('span.pill.pill--ok', { style: { marginTop: '10px' } }, 'Пройдено')
+                   : isReady ? h('span.pill', { style: { marginTop: '10px' } }, 'Доступний зараз') : null,
+          ),
+        );
+      })),
+
+      h('.card', { style: { marginTop: '10px' } },
+        h('p.eyebrow', 'Як побудований маршрут'),
+        h('p.tiny', { style: { marginBottom: 0 } },
+          'День 1 — тільки повторення за диктором: перше натискання мікрофона там, де помилитися неможливо. День 2 — власне речення з готової рамки. Дні 3–6 — відкриті відповіді: теперішнє, минуле, майбутнє, розмова з людиною. День 7 — монолог на півтори хвилини й порівняння з днем 3. Порівнюємо саме ці два дні: обидва — однакові відкриті відповіді.'),
+      ),
+
+      h('button.btn.btn--ghost.btn--center', { type: 'button', onclick: onProgress, style: { marginTop: '4px' } }, 'Мій прогрес'),
+      h('button.btn.btn--quiet', { type: 'button', onclick: onWords }, 'Твої слова'),
       // Числа показуємо лише тому, кому є що показати: три нулі першого
       // дня — це не мотивація, а докір.
       nums.days > 0 ? h('div', { style: { marginBottom: '22px' } },
@@ -163,45 +208,6 @@ export function RouteScreen({ state, onOpenDay, onSettings, onProgress, onWords,
         islandMap({ state, showAll, doneIn, onPick: openIsle }),
       ) : null,
 
-      h('.route', ...ROUTE.days.map(d => {
-        const isDone = done.has(d.day);
-        const built = BUILT.includes(d.day);
-        const isReady = built && isDayUnlocked(d.day, state.completedDays || [], state.unlockAll, routeId);
-        const cls = isDone ? 'is-done' : isReady ? 'is-active' : 'is-locked';
-        return h(`button.day.${cls}`, {
-          type: 'button',
-          disabled: !isReady,
-          onclick: isReady ? () => onOpenDay(d.day) : undefined,
-          'aria-label': `День ${d.day}: ${d.title}${isReady || isDone ? '' : built ? ' — відкриється далі' : ' — готується'}`,
-        },
-          h('.day__rail',
-            h('.day__node', isDone ? icon('check', 18) : isReady ? String(d.day) : icon('lock', 15)),
-            h('.day__line'),
-          ),
-          h('.day__card',
-            h('.day__title', `День ${d.day}. ${d.title}`),
-            // Для ще не написаних днів посилання немає, і голий прочерк у рядку
-            // виглядає як забуте поле. Показуємо тільки те, що справді є.
-            h('.day__meta', d.ref && d.ref !== '—' ? [d.ref, ' · ', d.subtitle] : d.subtitle),
-            isReady || isDone
-              ? h('.tiny', { style: { marginTop: '8px' } }, d.blurb)
-              : built
-                ? h('.tiny', { style: { marginTop: '8px' } }, `Відкриється, коли пройдеш день ${d.day - 1}.`)
-                : h('.tiny', { style: { marginTop: '8px' } }, 'Ще готується — контент цього дня не написаний.'),
-            isDone ? h('span.pill.pill--ok', { style: { marginTop: '10px' } }, 'Пройдено')
-                   : isReady ? h('span.pill', { style: { marginTop: '10px' } }, 'Доступний зараз') : null,
-          ),
-        );
-      })),
-
-      h('.card', { style: { marginTop: '10px' } },
-        h('p.eyebrow', 'Як побудований маршрут'),
-        h('p.tiny', { style: { marginBottom: 0 } },
-          'День 1 — тільки повторення за диктором: перше натискання мікрофона там, де помилитися неможливо. День 2 — власне речення з готової рамки. Дні 3–6 — відкриті відповіді: теперішнє, минуле, майбутнє, розмова з людиною. День 7 — монолог на півтори хвилини й порівняння з днем 3. Порівнюємо саме ці два дні: обидва — однакові відкриті відповіді.'),
-      ),
-
-      h('button.btn.btn--ghost.btn--center', { type: 'button', onclick: onProgress, style: { marginTop: '4px' } }, 'Мій прогрес'),
-      h('button.btn.btn--quiet', { type: 'button', onclick: onWords }, 'Твої слова'),
       siteFoot(),
     )),
   );

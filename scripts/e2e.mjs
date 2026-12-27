@@ -125,7 +125,7 @@ async function walkOpenDay(day, o = {}) {
     }
   }
   await b.eval(clickText('Далі')); await wait(300);
-  await b.eval(clickText('Зберегти мою фразу')); await wait(500);
+  await b.eval(clickText('Зберегти цю фразу')); await wait(500);
   const done = await b.eval(text());
   check(`д${day}: урок завершено`, has(done, `День ${day} — пройдено`));
   if (o.nextLabel) check(`д${day}: кнопка веде далі`, has(done, o.nextLabel));
@@ -183,6 +183,18 @@ try {
     await b.eval(`window.__SIA__.state.activeRoute === 'fear-7'
       && window.__SIA__.state.onboarded === true`));
   check('екрана вибору теми на старті більше немає', !has(homeTxt, 'З чого почнеш'));
+  // КРИТЕРІЙ ПРИЙМАННЯ: доступний день видно без прокручування.
+  //
+  // Це єдина дія, заради якої людина відкрила застосунок. Він стояв під
+  // числами, трофеєм і мапою, тобто за екран прокручування — і саме це
+  // назвав зовнішній аудит.
+  check('доступний день видно без прокручування',
+    await b.eval(`(() => {
+      const d = document.querySelector('.day.is-active');
+      if (!d) return false;
+      const r = d.getBoundingClientRect();
+      return r.top >= 0 && r.top < window.innerHeight;
+    })()`));
   check('мапа тем показана', has(homeTxt, 'ШЛЯХ') || has(homeTxt, 'Шлях'));
   check('усі чотири замкнені теми названі',
     ['Далеко від дому', 'Хто я, коли всі попереду',
@@ -381,7 +393,7 @@ try {
   check('д2: сенс збережено', ['anxious', 'walk', 'helps'].every(w => d2improved.includes(w)), d2improved);
   await b.shot(SHOTS + '24-day2-improved.png', { full: true });
   await b.eval(clickText('Далі')); await wait(300);
-  await b.eval(clickText('Зберегти мою фразу')); await wait(450);
+  await b.eval(clickText('Зберегти цю фразу')); await wait(450);
 
   const d2done = await b.eval(text());
   check('д2: урок завершено', has(d2done, 'День 2 — пройдено'));
@@ -455,7 +467,7 @@ try {
   await b.shot(SHOTS + '32-day3-improved.png', { full: true });
   await b.eval(clickText('Далі')); await wait(300);
   check('д3: екран збереження фрази', has(await b.eval(text()), 'Одна фраза на повторення'));
-  await b.eval(clickText('Зберегти мою фразу')); await wait(500);
+  await b.eval(clickText('Зберегти цю фразу')); await wait(500);
 
   const d3done = await b.eval(text());
   check('д3: урок завершено', has(d3done, 'День 3 — пройдено') && has(d3done, 'Ти сказав це'));
@@ -572,7 +584,7 @@ try {
   check('д5: не зараховано ту, що не звучала', !d5used.includes('evenif'));
   await b.shot(SHOTS + '40-day5-improved.png', { full: true });
   await b.eval(clickText('Далі')); await wait(300);
-  await b.eval(clickText('Зберегти мою фразу')); await wait(500);
+  await b.eval(clickText('Зберегти цю фразу')); await wait(500);
   const d5done = await b.eval(text());
   check('д5: урок завершено', has(d5done, 'День 5 — пройдено'));
   check('д5: кнопка веде на день 6', has(d5done, 'Далі: день 6'));
@@ -811,7 +823,7 @@ try {
   check('д2/м2: спіймано «is eat»', has(await b.eval(text()), 'part is eating'));
   await b.eval(clickText('Показати природнішу версію')); await wait(350);
   await b.eval(clickText('Далі')); await wait(300);
-  await b.eval(clickText('Зберегти мою фразу')); await wait(500);
+  await b.eval(clickText('Зберегти цю фразу')); await wait(500);
   check('д2/м2: урок завершено', has(await b.eval(text()), 'День 2 — пройдено'));
 
   /* ───────── День 3 другого маршруту: звідси рахується прогрес ───────── */
@@ -1025,7 +1037,7 @@ try {
   check('д2/м3: спіймано «looks like easy»', has(await b.eval(text()), 'looks easy'));
   await b.eval(clickText('Показати природнішу версію')); await wait(350);
   await b.eval(clickText('Далі')); await wait(300);
-  await b.eval(clickText('Зберегти мою фразу')); await wait(500);
+  await b.eval(clickText('Зберегти цю фразу')); await wait(500);
   check('д2/м3: урок завершено', has(await b.eval(text()), 'День 2 — пройдено'));
 
   await b.eval(clickText('Далі: день 3')); await wait(500);
@@ -1177,7 +1189,7 @@ try {
   check('д2/м4: підмет дописано', 
     (await b.eval(`window.__SIA__.lesson.analysis.improved`)).includes('but it is here'));
   await b.eval(clickText('Далі')); await wait(300);
-  await b.eval(clickText('Зберегти мою фразу')); await wait(500);
+  await b.eval(clickText('Зберегти цю фразу')); await wait(500);
   check('д2/м4: урок завершено', has(await b.eval(text()), 'День 2 — пройдено'));
 
   // П'ятий маршрут перевіряємо коротко: уривок, рамка з власними id
@@ -1225,7 +1237,7 @@ try {
       && window.__SIA__.lesson.analysis.isDemo === false`));
   await b.shot(SHOTS + '91-fallback-analysis.png', { full: true });
   await b.eval(clickText('Далі')); await wait(300);
-  await b.eval(clickText('Зберегти мою фразу')); await wait(500);
+  await b.eval(clickText('Зберегти цю фразу')); await wait(500);
   check('зламаний розбір: день усе одно завершено',
     has(await b.eval(text()), 'День 4 — пройдено'));
 

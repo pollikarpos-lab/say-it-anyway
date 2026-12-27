@@ -23,11 +23,14 @@
 /** Поля, які їдуть на сервер завжди. Жодного вільного тексту людини. */
 export const SYNCED_FIELDS = [
   'activeRoute', 'activeDay', 'completedDays', 'lessons',
-  'speechRate', 'createdAt', 'onboarded', 'mode', 'comfort', 'unlockAll',
+  'speechRate', 'createdAt', 'onboarded', 'comfort', 'unlockAll',
 ];
 
 /** Поля, які НЕ їдуть ніколи. Список навмисно явний — щоб його було видно. */
-export const NEVER_SYNCED = ['name', 'region', 'reminder', 'recordings', 'consent'];
+// «mode» (christian / open) — це позначка віри. Вона лишається на
+// пристрої: синхронізувати переконання заради того, щоб після очищення
+// браузера не перепитати один раз про тон, — поганий обмін.
+export const NEVER_SYNCED = ['name', 'region', 'reminder', 'recordings', 'consent', 'mode', 'realTalk'];
 
 /** Поля прогресу всередині одного маршруту. */
 const ROUTE_FIELDS = ['activeDay', 'completedDays', 'lessons'];

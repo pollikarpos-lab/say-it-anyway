@@ -256,7 +256,15 @@ function render() {
 
     case 'words':
       track('words_opened', {});
-      return mount(root, WordsScreen({ state, tts: providers.tts, onBack: () => go('#/route') }));
+      return mount(root, WordsScreen({
+        state, tts: providers.tts, onBack: () => go('#/route'),
+        // Місце в колоді зберігається, щоб наступного дня повторення
+        // йшло далі, а не починалося з тих самих конструкцій.
+        onRound: (kind, value) => {
+          state.practice = { ...(state.practice || {}), [kind]: value };
+          store.save(state);
+        },
+      }));
 
     case 'settings':
       return mount(root, SettingsScreen({
@@ -498,11 +506,15 @@ function lessonCtx(lesson) {
       await afterTranscript(textAsTranscript(text), lesson);
     },
 
-    savePhrase: (text) => {
+    // edited === true означає, що речення взяте з природнішої версії,
+    // а не з дослівних слів людини. Прапорець потрібен екрану «Твої
+    // слова»: без нього він підписував чуже формулювання як «те, що ти
+    // сказав сам».
+    savePhrase: (text, edited = true) => {
       ls.savedPhrase = text;
       state.savedPhrases = state.savedPhrases || [];
       if (!state.savedPhrases.some(p => p.text === text)) {
-        state.savedPhrases.push({ id: 'p' + Date.now(), text, day: ls.day, at: Date.now() });
+        state.savedPhrases.push({ id: 'p' + Date.now(), text, day: ls.day, at: Date.now(), edited: !!edited });
       }
       persist();
       track('phrase_saved', { day: ls.day });

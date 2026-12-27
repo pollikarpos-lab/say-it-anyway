@@ -14,6 +14,8 @@
 //
 // Модуль чистий: ні DOM, ні сховища.
 
+import { rotate } from './words.js';
+
 /** Речення на слова. Розділові знаки лишаються при слові: «job.» */
 export function tokenize(sentence) {
   return String(sentence || '').trim().split(/\s+/).filter(Boolean);
@@ -83,19 +85,16 @@ export function playable(word) {
 }
 
 /**
- * Колода речень. Спершу ті конструкції, які людина вже вживала сама:
- * складати своє корисніше, ніж чуже.
+ * Колода речень.
+ *
+ * Прокручування по всьому придатному списку, без поділу на «вжите» й
+ * «невжите»: той поділ у повторенні виявився фільтром, через який
+ * незнайоме не показувалося жодного разу. Та сама помилка була і тут.
  */
 export function buildDeck(words, size = 5, seed = 0) {
   const ok = (Array.isArray(words) ? words : []).filter(playable);
   if (!ok.length) return [];
-  const rotate = (arr) => {
-    if (!arr.length) return arr;
-    const s = ((Math.trunc(seed) % arr.length) + arr.length) % arr.length;
-    return arr.slice(s).concat(arr.slice(0, s));
-  };
-  const pool = rotate(ok.filter(w => w.used)).concat(rotate(ok.filter(w => !w.used)));
-  return pool.slice(0, Math.max(0, size)).map((w, i) => ({
+  return rotate(ok, seed).slice(0, Math.max(0, size)).map((w, i) => ({
     ...w,
     tokens: tokenize(w.example),
     mixed: scramble(tokenize(w.example), seed + i * 7 + 1),

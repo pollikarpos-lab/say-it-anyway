@@ -13,10 +13,21 @@ import { toServer, mergeFromServer } from './sync-shape.js';
 
 const TIMEOUT_MS = 8000;
 
+// apiBaseUrl уже містить «/api» (див. config.js). Шляхи нижче
+// дописуються до нього, тому вони БЕЗ «/api» на початку — інакше
+// виходило «/api/api/progress/get», чого сервер не знає, і кожен запит
+// прогресу мовчки повертав 404.
 function baseUrl() {
   const c = (typeof window !== 'undefined' && window.__SIA_CONFIG__) || {};
   return c.apiBaseUrl || '';
 }
+
+/** Шляхи рівно ті, що обслуговує воркер. Тест звіряє їх із worker/index.js. */
+export const PATHS = {
+  get: '/progress/get',
+  put: '/progress/put',
+  del: '/progress/delete',
+};
 
 /** Чи взагалі є сенс пробувати. */
 export function syncAvailable() {
@@ -48,7 +59,7 @@ async function call(path, body) {
  */
 export async function pullInto(state) {
   if (!syncAvailable()) return null;
-  const res = await call('/api/progress/get', {});
+  const res = await call(PATHS.get, {});
   if (!res || !res.data) return null;
   // «Свіжіше» визначається не годинником телефона, а тим, що сервер
   // бачив останнім: годинник на пристрої може бути зсунутий на місяці.
@@ -59,14 +70,14 @@ export async function pullInto(state) {
 /** Відправляє знімок. Нічого не повертає — і нічого не ламає. */
 export async function push(state, withPhrases = false) {
   if (!syncAvailable()) return false;
-  const res = await call('/api/progress/put', { data: toServer(state, withPhrases) });
+  const res = await call(PATHS.put, { data: toServer(state, withPhrases) });
   return !!(res && res.ok);
 }
 
 /** Стирає прогрес на сервері. Частина «видалити всі дані». */
 export async function wipeRemote() {
   if (!syncAvailable()) return false;
-  const res = await call('/api/progress/delete', {});
+  const res = await call(PATHS.del, {});
   return !!(res && res.ok);
 }
 
