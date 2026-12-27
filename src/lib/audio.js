@@ -94,9 +94,54 @@ export function isTooQuiet(out, alreadyWarned = false, threshold = QUIET_PEAK) {
   return Number(out.peak) < threshold;
 }
 
-export function createRecorder({ onLevel, onTick, onAutoStop, maxMs = MAX_RECORDING_MS } = {}) {
+/**
+ * Смужки хвилі зі справжнього спектра голосу.
+ *
+ * ПАТЕРН OPEN UI, Shots 1126625936 (Duolingo Voice Speak Button):
+ * «waveform audio visualizer that pulses in real time with the user's
+ * voice». Ключове слово — waveform. Раніше в нас був один рівень
+ * гучності, розмазаний по двадцяти одній смужці з Math.random() на
+ * кожному кадрі: хвиля реагувала на гучність, але малюнок був
+ * випадковий. Тепер кожна смужка — свій шматок спектра, тож людина
+ * бачить саме СВІЙ голос.
+ *
+ * Беремо смугу мовлення, приблизно до 4 кГц: вище там шипіння, яке
+ * тільки смикає картинку.
+ *
+ * @param {Uint8Array} freq — дані getByteFrequencyData
+ * @param {number} topBin  — скільки перших кошиків брати
+ * @param {number} count   — скільки смужок намалювати
+ * @returns {number[]} значення 0..1
+ */
+export function barsFromSpectrum(freq, topBin, count) {
+  const n = Math.max(1, count | 0);
+  const top = Math.max(1, Math.min(freq ? freq.length : 0, topBin | 0));
+  const out = new Array(n).fill(0);
+  if (!freq || !freq.length) return out;
+  const per = top / n;
+  for (let i = 0; i < n; i++) {
+    const from = Math.floor(i * per);
+    const to = Math.max(from + 1, Math.floor((i + 1) * per));
+    let sum = 0;
+    for (let j = from; j < to && j < top; j++) sum += freq[j];
+    // Корінь розтягує тихі звуки: без нього видно лише голосні.
+    out[i] = Math.min(1, Math.sqrt((sum / (to - from)) / 255));
+  }
+  return out;
+}
+
+/** Скільки кошиків спектра припадає на смугу мовлення. */
+export function speechBins(sampleRate, fftSize, topHz = 4000) {
+  const width = (Number(sampleRate) || 48000) / (Number(fftSize) || 512);
+  return Math.max(8, Math.round(topHz / width));
+}
+
+/** Скільки смужок малює хвиля запису. Екран бере це число звідси. */
+export const WAVE_BARS = 21;
+
+export function createRecorder({ onLevel, onWave, onTick, onAutoStop, maxMs = MAX_RECORDING_MS } = {}) {
   let stream = null, rec = null, chunks = [], startedAt = 0, raf = 0, timer = 0;
-  let ctx = null, analyser = null, data = null, stopped = false;
+  let ctx = null, analyser = null, data = null, freq = null, stopped = false;
   let peak = 0, measured = false;
 
   async function start() {
@@ -129,6 +174,8 @@ export function createRecorder({ onLevel, onTick, onAutoStop, maxMs = MAX_RECORD
         analyser = ctx.createAnalyser();
         analyser.fftSize = 512;
         data = new Uint8Array(analyser.frequencyBinCount);
+        freq = new Uint8Array(analyser.frequencyBinCount);
+        const topBin = speechBins(ctx.sampleRate, analyser.fftSize);
         src.connect(analyser);
         const loop = () => {
           if (!analyser) return;
@@ -139,6 +186,11 @@ export function createRecorder({ onLevel, onTick, onAutoStop, maxMs = MAX_RECORD
           if (lv > peak) peak = lv;
           measured = true;
           onLevel && onLevel(lv);
+          // Малюнок хвилі — зі справжнього спектра, а не з одного числа.
+          if (onWave) {
+            analyser.getByteFrequencyData(freq);
+            onWave(barsFromSpectrum(freq, topBin, WAVE_BARS));
+          }
           raf = requestAnimationFrame(loop);
         };
         loop();

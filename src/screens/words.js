@@ -172,6 +172,35 @@ export function WordsScreen({ state, tts, onBack, onRound }) {
     paint();
   }
 
+  /** Де елемент був до перемальовування. */
+  const rectOf = (ev) => {
+    const el = ev && ev.currentTarget;
+    return el && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+  };
+
+  /**
+   * Програє шлях із попереднього місця в нове (FLIP).
+   *
+   * Поважає prefers-reduced-motion: там слово просто опиняється на
+   * місці, і нічого не ламається. Web Animations API є в усіх
+   * браузерах, які ми підтримуємо; якщо раптом немає — тихо нічого.
+   */
+  function flyTo(target, from) {
+    if (!from) return;
+    const el = typeof target === 'string' ? body.querySelector(target) : target;
+    if (!el || typeof el.animate !== 'function') return;
+    try {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    } catch { /* немає matchMedia — рухаємо як є */ }
+    const to = el.getBoundingClientRect();
+    const dx = from.left - to.left, dy = from.top - to.top;
+    if (!dx && !dy) return;
+    el.animate(
+      [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }],
+      { duration: 160, easing: 'cubic-bezier(.22,.9,.3,1)' },
+    );
+  }
+
   /**
    * «Склади речення»: слова врозкид у правильний порядок.
    *
@@ -223,13 +252,32 @@ export function WordsScreen({ state, tts, onBack, onRound }) {
       const ok = checked && isCorrect(placed.map(k => c.mixed[k]), c.tokens);
       const bad = checked && !ok ? firstWrong(placed.map(k => c.mixed[k]), c.tokens) : -1;
 
-      const take = (k) => { if (!ok) { placed = [...placed, k]; checked = placed.length === c.tokens.length; paint(); } };
+      // ПАТЕРН OPEN UI «drag → direct manipulation», техніка FLIP.
+      //
+      // Раніше фішка зникала знизу й виникала вгорі: око не встигало
+      // побачити, ЯКЕ слово переставили. Тепер слово перелітає зі
+      // свого місця на нове за 160 мс. Перетягування пальцем ми не
+      // беремо — у нас натискання, і воно лишається.
+      const take = (k, ev) => {
+        if (ok) return;
+        const from = rectOf(ev);
+        placed = [...placed, k];
+        checked = placed.length === c.tokens.length;
+        paint();
+        flyTo('.sb__line .sb__w:last-of-type', from);
+      };
       // Перше слово повернути не можна: воно не вибір людини, а початок.
-      const back = (pos) => {
+      const back = (pos, ev) => {
         if (ok || pos === 0) return;
+        const word = c.mixed[placed[pos]];
+        const from = rectOf(ev);
         placed = placed.filter((_, n) => n !== pos);
         checked = false;
         paint();
+        // Шукаємо слово, що повернулося до банку, за текстом.
+        const back$ = [...body.querySelectorAll('.sb__bank .sb__w')]
+          .find((b) => b.textContent === word);
+        if (back$) flyTo(back$, from);
       };
       const hint = () => {
         // Підказка не показує все речення: вона ставить на місце рівно
@@ -257,13 +305,13 @@ export function WordsScreen({ state, tts, onBack, onRound }) {
           h('.sb__line' + (ok ? '.is-ok' : ''),
             placed.length
               ? placed.map((k, pos) => h('button.sb__w' + (bad === pos ? '.is-wrong' : ''), {
-                  type: 'button', onclick: () => back(pos),
+                  type: 'button', onclick: (ev) => back(pos, ev),
                 }, c.mixed[k]))
               : h('span.sb__empty', 'Натискай слова знизу — вони стануть сюди'),
           ),
           h('.sb__bank', ...c.mixed.map((w, k) => placed.includes(k)
             ? null
-            : h('button.sb__w', { type: 'button', onclick: () => take(k) }, w))),
+            : h('button.sb__w', { type: 'button', onclick: (ev) => take(k, ev) }, w))),
         ),
 
         ok ? null : h('p.caption', { style: { marginTop: '12px', marginBottom: 0 } },

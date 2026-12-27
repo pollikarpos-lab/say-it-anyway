@@ -6,7 +6,7 @@ import {
 } from '../app/ui.js';
 import { getPassage, TRANSLATIONS } from '../content/scripture.js';
 import { KIND_LABEL } from '../providers/types.js';
-import { createRecorder, classifyMicError, MIC_ERRORS, micSupported, fmtTime, MAX_RECORDING_MS, isTooQuiet } from '../lib/audio.js';
+import { createRecorder, classifyMicError, MIC_ERRORS, micSupported, fmtTime, MAX_RECORDING_MS, isTooQuiet, WAVE_BARS } from '../lib/audio.js';
 import { detectCrisis, filterAiOutput } from '../lib/safety.js';
 import { track } from '../lib/analytics.js';
 
@@ -244,7 +244,7 @@ function recallCard(ctx) {
     h('p', { style: { margin: '4px 0 0', fontSize: '1.1rem', fontWeight: 560 } }, card.uk),
 
     open
-      ? h('div',
+      ? h('div.reveal-rise',
           h('.phrase__row', { style: { marginTop: '12px' } },
             h('p', { style: { flex: 1, margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.12rem' } },
               card.en),
@@ -473,7 +473,7 @@ function recordStep(ctx, frame) {
 
   let recorder = null, recording = false;
   let quietTries = 0;
-  const bars = Array.from({ length: 21 }, () => h('i'));
+  const bars = Array.from({ length: WAVE_BARS }, () => h('i'));
   // Межа береться з уроку ДО того, як намалювати таймер. Раніше тут стояло
   // жорстке «/ 1:00», а справжня межа підставлялася тільки першим тіком
   // запису — тобто день-монолог обіцяв півтори хвилини в тексті й показував
@@ -486,14 +486,19 @@ function recordStep(ctx, frame) {
     'Натисни й говори. Можна зупинити раніше.');
   let micBtn;
 
-  const setLevel = (v) => {
+  // Хвиля малюється зі СПРАВЖНЬОГО спектра голосу: кожна смужка — свій
+  // шматок смуги мовлення. Раніше тут був один рівень гучності,
+  // розмазаний по смужках, плюс Math.random() на кожному кадрі —
+  // картинка реагувала на гучність, але була випадкова. Тепер людина
+  // бачить саме свій голос. Патерн Open UI, Shots 1126625936.
+  const setWave = (vals) => {
     for (let i = 0; i < bars.length; i++) {
-      const d = 1 - Math.abs(i - (bars.length - 1) / 2) / ((bars.length - 1) / 2);
-      const hgt = 5 + v * 32 * (0.35 + d * 0.65) * (0.7 + Math.random() * 0.6);
-      bars[i].style.height = Math.min(38, hgt) + 'px';
-      bars[i].style.opacity = String(0.4 + v * 0.6);
+      const v = vals && vals[i] != null ? vals[i] : 0;
+      bars[i].style.height = Math.min(38, 5 + v * 33) + 'px';
+      bars[i].style.opacity = String(0.4 + Math.min(1, v) * 0.6);
     }
   };
+  const setLevel = (v) => { if (!v) setWave(null); };
   const setTime = (ms) => {
     timerEl.replaceChildren(document.createTextNode(fmtTime(ms)),
       h('small', ' / ' + fmtTime(maxMs)));
@@ -525,7 +530,7 @@ function recordStep(ctx, frame) {
     hint.textContent = '';
     try {
       recorder = createRecorder({
-        onLevel: setLevel, onTick: setTime, maxMs,
+        onLevel: setLevel, onWave: setWave, onTick: setTime, maxMs,
         onAutoStop: () => { hint.textContent = 'Час вийшов — запис зупинено.'; stop(); },
       });
       await recorder.start();

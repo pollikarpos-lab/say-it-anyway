@@ -134,3 +134,49 @@ test('швидкість не виходить за межі, які можна 
   tts.setRate(0.01); assert.ok(tts.getRate() >= 0.5);
   tts.setRate('дурниця'); assert.equal(tts.getRate(), DEFAULT_TTS_RATE);
 });
+
+
+// ── Хвиля запису: справжній спектр, а не випадковість ───────────────
+//
+// Патерн Open UI, Shots 1126625936 (Duolingo Voice Speak Button):
+// «waveform visualizer that pulses in real time with the user's voice».
+// Ключове слово — waveform. Раніше в нас був один рівень гучності,
+// розмазаний по смужках, плюс Math.random() на кожному кадрі: хвиля
+// реагувала на гучність, але малюнок був випадковий.
+
+import { barsFromSpectrum, speechBins, WAVE_BARS } from '../src/lib/audio.js';
+
+test('кожна смужка хвилі — свій шматок спектра, а не одне й те саме число', () => {
+  const freq = new Uint8Array(64);
+  for (let i = 0; i < 16; i++) freq[i] = 220;   // низи голосні
+  for (let i = 16; i < 40; i++) freq[i] = 20;   // верхи тихі
+  const bars = barsFromSpectrum(freq, 40, 8);
+  assert.equal(bars.length, 8);
+  assert.ok(bars[0] > 0.8, 'низи мають бути високі');
+  assert.ok(bars[7] < 0.35, 'верхи мають бути низькі');
+  assert.ok(bars[0] > bars[7], 'малюнок має повторювати спектр');
+});
+
+test('хвиля детермінована: той самий звук — той самий малюнок', () => {
+  const freq = new Uint8Array(64).map((_, i) => (i * 7) % 256);
+  assert.deepEqual(barsFromSpectrum(freq, 40, 12), barsFromSpectrum(freq, 40, 12),
+    'у малюнку не має бути випадковості');
+});
+
+test('тиша дає рівну лінію, а не брижі', () => {
+  const bars = barsFromSpectrum(new Uint8Array(64), 40, WAVE_BARS);
+  assert.deepEqual(bars, new Array(WAVE_BARS).fill(0));
+});
+
+test('порожні дані нічого не ламають', () => {
+  assert.equal(barsFromSpectrum(null, 40, 5).length, 5);
+  assert.deepEqual(barsFromSpectrum(new Uint8Array(0), 40, 3), [0, 0, 0]);
+});
+
+test('беремо смугу мовлення, а не весь спектр', () => {
+  // 48 кГц, fftSize 512 → кошик 93.75 Гц; 4 кГц ≈ 43 кошики з 256.
+  const bins = speechBins(48000, 512);
+  assert.ok(bins > 30 && bins < 60, `очікував близько 43, отримав ${bins}`);
+  assert.ok(bins < 256, 'вище 4 кГц саме шипіння, воно лише смикає картинку');
+  assert.ok(speechBins(undefined, undefined) > 8, 'без даних беремо розумне значення');
+});

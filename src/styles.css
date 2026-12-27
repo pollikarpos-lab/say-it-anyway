@@ -878,3 +878,15 @@ em, .serif-em {
 .starfacts li b { flex: none; width: 1.2em; color: var(--sage); }
 .starfacts li.no { color: var(--muted); }
 .starfacts li.no b { color: var(--line-strong); }
+
+/* ---------- Патерн Open UI «reveal»: відповідь підіймається ----------
+   У «Згадай фразу» момент істини один: людина спробувала згадати й
+   бачить відповідь. Раніше текст просто виникав. Тепер він
+   відкривається маскою знизу вгору, а український рядок лишається на
+   місці — погляд не стрибає. Маску взято з патерна, пружину й
+   масштабування відкинуто: нам потрібен спокій, а не свято. */
+.reveal-rise { animation: reveal-rise .22s cubic-bezier(.22,.9,.3,1) both; }
+@keyframes reveal-rise {
+  from { clip-path: inset(0 0 100% 0); opacity: 0; transform: translateY(6px); }
+  to   { clip-path: inset(0 0 0 0);    opacity: 1; transform: none; }
+}
