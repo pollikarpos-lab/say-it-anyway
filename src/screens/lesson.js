@@ -41,13 +41,15 @@ export function LessonScreen(ctx) {
         h('p.eyebrow', { style: { marginTop: '18px' } }, 'Сьогодні'),
         h('h1', { style: { fontSize: '2rem' } }, L.title),
         h('p.lead', L.intro[mode] || L.intro.open),
+        // Пригадування — ПЕРЕД планом уроку: це єдина дія на цьому
+        // екрані, а план можна прочитати й після неї.
+        recallCard(ctx),
         h('.card', { style: { marginTop: '20px' } },
           h('p.eyebrow', 'Що буде далі'),
           ...planOf(L).map(t => h('.used',
             h('.used__mark', { style: { color: 'var(--sage)' } }, '·'),
             h('span', { style: { fontWeight: 400, fontSize: '.92rem' } }, t))),
         ),
-        recallCard(ctx),
         h('p.caption',
           L.kind === 'shadowing' ? 'Приблизно 6 хвилин. Можна зупинитися будь-коли — прогрес збережеться.'
           : L.kind === 'monologue' ? 'Приблизно 12 хвилин — сьогодні відповідь довша. Можна зупинитися будь-коли.'
@@ -217,23 +219,55 @@ function planOf(L) {
 }
 
 /**
- * Інтервальне повторення в найдешевшому вигляді: фраза, збережена в
- * попередні дні, повертається на початку наступного уроку. Окремого
- * екрана повторення немає — і поки що не треба.
+ * «Згадай фразу» — відкладене пригадування на початку уроку.
+ *
+ * РАНІШЕ ТУТ БУЛО ІНШЕ: показували збережену фразу англійською й
+ * писали «скажи це вголос». Людина читала готовий текст. Читання — не
+ * пригадування, а вся доказова база стосується саме пригадування:
+ * метааналіз 122 експериментів дає d = 0,40, і тільки тоді, коли
+ * відповідь треба дістати з пам'яті, а не побачити.
+ *
+ * Тому тепер спершу українське значення, потім спроба, і лише після
+ * неї — англійська. Розклад і підрахунок — у lib/recall.js.
+ *
+ * Пригадування не подовжує урок: одна картка на початку, і її можна
+ * пропустити одним дотиком.
  */
 function recallCard(ctx) {
-  const saved = (ctx.savedPhrases || []).filter(p => p.day < ctx.lesson.day);
-  if (!saved.length) return null;
-  const pick = saved[saved.length - 1];
+  const r = ctx.recall;
+  if (!r || !r.cards || !r.cards.length) return null;
+  const card = r.cards[0];
+  const open = ctx.ls.recallOpen === card.key;
+
   return h('.card', { style: { background: 'var(--surface-2)' } },
-    h('p.eyebrow', `Ти зберіг це в день ${pick.day}`),
-    h('.phrase__row',
-      h('p', { style: { flex: 1, margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.08rem', lineHeight: 1.4 } },
-        pick.text),
-      ctx.tts.available() ? speakBtn(ctx, pick.text) : null,
-    ),
-    h('p.caption', { style: { marginTop: '10px', marginBottom: 0 } },
-      'Скажи це вголос один раз — і йдемо далі.'),
+    h('p.eyebrow', card.isNew ? 'Згадай фразу' : `Повертається з дня ${card.day}`),
+    h('p', { style: { margin: '4px 0 0', fontSize: '1.1rem', fontWeight: 560 } }, card.uk),
+
+    open
+      ? h('div',
+          h('.phrase__row', { style: { marginTop: '12px' } },
+            h('p', { style: { flex: 1, margin: 0, fontFamily: 'var(--font-serif)', fontSize: '1.12rem' } },
+              card.en),
+            ctx.tts.available() ? speakBtn(ctx, card.en) : null,
+          ),
+          h('p.caption', { style: { marginTop: '10px' } }, 'Чесно: згадав сам чи побачив уперше?'),
+          h('button.btn.btn--ghost.btn--center', {
+            type: 'button', style: { marginBottom: '8px' },
+            onclick: () => { ctx.ls.recallOpen = null; r.answer(card.key, true); },
+          }, 'Згадав сам'),
+          h('button.btn.btn--quiet', {
+            type: 'button',
+            onclick: () => { ctx.ls.recallOpen = null; r.answer(card.key, false); },
+          }, 'Не згадав — хай повернеться'),
+        )
+      : h('div',
+          h('p.caption', { style: { marginTop: '8px' } },
+            'Спробуй сказати це англійською вголос. Тоді перевір себе.'),
+          h('button.btn.btn--ghost.btn--center', {
+            type: 'button',
+            onclick: () => { ctx.ls.recallOpen = card.key; ctx.rerender(); },
+          }, 'Показати відповідь'),
+        ),
   );
 }
 
@@ -873,6 +907,33 @@ function improvedStep(ctx, page, next) {
 
     ctx.tts.available() ? ttsPlayer(ctx.tts, text, { title: unchanged ? 'Послухати своє речення' : 'Послухати покращену версію' }) : null,
     ctx.tts.available() ? repeatBtn : h('p.caption', 'Озвучення недоступне в цьому браузері.'),
+
+    // «СКАЖИ ЩЕ РАЗ» — друга спроба.
+    //
+    // Найпряміша практика мовлення, яка в нас є, і коштує вона нуль.
+    // Різниця з кнопкою вище принципова: там людина повторює за
+    // диктором, тут — каже СВОЮ думку, уже з новим формулюванням.
+    //
+    // Нічого не записуємо і нічого не перевіряємо: натиснута кнопка —
+    // це самооцінка, і так вона й підписана. Нам вона потрібна як
+    // єдине число про другу спробу, людині — як привід її зробити.
+    (failed || meaningBlocked) ? null : (ctx.ls.saidAgain
+      ? h('.card', { style: { background: 'var(--accent-soft)', borderColor: 'var(--accent)' } },
+          h('p.eyebrow', 'Друга спроба'),
+          h('p', { style: { marginBottom: 0 } }, 'Ти сказав це ще раз. Третій раз буде легшим за другий.'))
+      : h('.card',
+          h('p.eyebrow', 'Скажи ще раз'),
+          h('p', { style: { marginBottom: '12px' } },
+            'Тепер скажи свою думку вголос ще раз — уже з новим формулюванням. '
+            + 'Нічого не записуємо й не перевіряємо: це для тебе.'),
+          h('button.btn.btn--ghost.btn--center', {
+            type: 'button',
+            onclick: () => {
+              ctx.ls.saidAgain = true;
+              track('said_again', { day: ctx.lesson.day });
+              ctx.rerender();
+            },
+          }, 'Я сказав ще раз'))),
 
     // Провалений розбір можна повторити НЕ перезаписуючи голос:
     // транскрипція вже є, і змушувати людину говорити все спочатку через

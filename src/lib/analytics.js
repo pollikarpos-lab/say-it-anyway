@@ -28,6 +28,11 @@ export const EVENTS = [
   // тексту, а назви подій — закритий список, у який нічого не підсунеш.
   'real_talk_asked','real_talk_said','real_talk_partly','real_talk_not_yet',
   'build_started','build_finished',
+  // Пригадування: чи згадала людина фразу сама, до того як побачила
+  // відповідь. Це єдине число, яке каже, чи повторення працює.
+  'recall_shown','recall_hit','recall_miss',
+  // Друга спроба сказати свою думку вголос після розбору.
+  'said_again',
 ];
 
 const KEY = 'sia.events';

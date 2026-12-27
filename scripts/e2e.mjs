@@ -391,6 +391,17 @@ try {
     has(d2imp, 'Як сказав ти') && has(d2imp, 'Трохи природніше'));
   const d2improved = await b.eval(`window.__SIA__.lesson.analysis.improved`);
   check('д2: сенс збережено', ['anxious', 'walk', 'helps'].every(w => d2improved.includes(w)), d2improved);
+
+  // «СКАЖИ ЩЕ РАЗ» — друга спроба сказати свою думку вголос.
+  // Найпряміша практика мовлення, яка в нас є, і коштує вона нуль.
+  check('друга спроба: пропозиція є на екрані розбору', has(d2imp, 'Скажи ще раз'));
+  check('друга спроба: сказано, що нічого не записуємо', has(d2imp, 'Нічого не записуємо'));
+  await b.eval(clickText('Я сказав ще раз')); await wait(250);
+  const d2again = await b.eval(text());
+  check('друга спроба: підтверджено без оцінки',
+    has(d2again, 'Третій раз буде легшим') && !has(d2again, 'правильн'));
+  check('друга спроба: записано в стан уроку',
+    await b.eval(`window.__SIA__.lesson.saidAgain === true`));
   await b.shot(SHOTS + '24-day2-improved.png', { full: true });
   await b.eval(clickText('Далі')); await wait(300);
   await b.eval(clickText('Зберегти цю фразу')); await wait(450);
@@ -518,7 +529,11 @@ try {
   await b.eval(clickText('Далі: день 4')); await wait(500);
   check('день 4 відкрився', await b.eval(`window.__SIA__.lesson.day === 4`));
   const d4intro = await b.eval(text());
-  check('д4: на вступі повертається збережена фраза', has(d4intro, 'Ти зберіг це в день'));
+  // Раніше тут поверталася збережена фраза готовим текстом. Тепер на
+  // вступі стоїть пригадування: спершу українське значення, англійська
+  // — лише після спроби. Читання готового тексту не є пригадуванням.
+  check('д4: на вступі є що згадати',
+    has(d4intro, 'Згадай фразу') || has(d4intro, 'Повертається з дня'));
   check('д4: тема — те, що вже позаду', has(d4intro, 'вже позаду'));
   await b.shot(SHOTS + '35-day4-intro.png', { full: true });
 
@@ -1543,6 +1558,45 @@ try {
   const errs = b.logs.filter(l => l.level === 'error' && !FONT_NOISE.test(l.text));
   // Найдешевша перевірка на цілий клас помилок: DOM перетворює null на текст
   // «null», і він мовчки з'являється на екрані. Те саме з undefined і NaN.
+  // ── «Згадай фразу»: відкладене пригадування ──────────────────────
+  //
+  // Ядро продукту за всіма дослідженнями. Перевіряємо головне: спершу
+  // показують УКРАЇНСЬКЕ значення, англійська з'являється лише після
+  // спроби, і відповідь справді лягає в розклад.
+  {
+    const days = [1, 2];
+    const seed = JSON.stringify({
+      version: 1, onboarded: true, name: 'Олег', region: 'us', comfort: 'few',
+      mode: 'christian', activeRoute: 'fear-7', activeDay: 3, completedDays: days,
+      savedPhrases: [], byRoute: {},
+      lessons: Object.fromEntries(days.map(d => [String(d), { completed: true, speechMs: 30000, usedTargets: [] }])),
+      consent: { voice: true, at: null }, privacy: { keepAudio: false },
+      recordings: {}, createdAt: null,
+    });
+    await b.goto(URL_BASE);
+    await b.eval(`localStorage.setItem('sia.v1', ${JSON.stringify(seed)})`);
+    await b.goto(URL_BASE); await wait(500);
+    await b.eval(`location.hash='#/lesson/3'`); await wait(450);
+    const before = await b.eval(text());
+    check('пригадування: картка є на початку уроку', has(before, 'Згадай фразу'));
+    check('пригадування: англійської ще не видно',
+      await b.eval(`!/[A-Za-z]{3}/.test(document.querySelector('.card[style*="surface-2"]').innerText.replace(/Згадай фразу/i,''))`));
+    await b.eval(clickText('Показати відповідь')); await wait(250);
+    const after = await b.eval(text());
+    check('пригадування: відповідь відкривається лише після спроби',
+      has(after, 'Згадав сам') && has(after, 'Не згадав'));
+    check('пригадування: «не згадав» не звучить як докір',
+      has(after, 'хай повернеться') && !has(after, 'помилк'));
+    await b.eval(clickText('Згадав сам')); await wait(350);
+    check('пригадування: відповідь лягла в розклад',
+      await b.eval(`(() => {
+        const r = (JSON.parse(localStorage.getItem('sia.v1')) || {}).recall || {};
+        const k = Object.keys(r)[0];
+        return !!k && r[k].step === 1 && r[k].due > Date.now();
+      })()`));
+    await b.shot(SHOTS + '96-recall.png', { full: true });
+  }
+
   // ── «Склади речення» ──────────────────────────────────────────────
   //
   // Перша гра в застосунку. Перевіряємо не веселощі, а межі: гра бере

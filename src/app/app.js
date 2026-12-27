@@ -25,6 +25,8 @@ import { CrisisScreen } from '../screens/crisis.js';
 import { SettingsScreen, PrivacyScreen, ProgressScreen } from '../screens/settings.js';
 import { WordsScreen } from '../screens/words.js';
 import { getLesson, isDayUnlocked, nextDay, builtDays, routeComplete } from '../content/lessons.js';
+import { dueCards, afterAnswer } from '../lib/recall.js';
+import { collectWords } from '../lib/words.js';
 import { ROUTES, getRoute, DEFAULT_ROUTE_ID, nextRouteAfter } from '../content/routes.js';
 
 const root = document.getElementById('root');
@@ -56,7 +58,7 @@ let realTalkAsked = false;
 function freshLesson() {
   return {
     day: 1, step: 0, audioBlob: null, durationMs: 0, transcript: null, analysis: null,
-    retakes: 0, savedPhrase: null, pickedPhrase: null, textMode: false, textDraft: '',
+    retakes: 0, savedPhrase: null, pickedPhrase: null, textMode: false, textDraft: '', recallOpen: null, saidAgain: false,
     micError: null, processingNote: '', crisis: false, sttError: null,
     shadowIndex: 0, shadowDone: [], shadowRec: {}, shadowMs: 0,
     templateSlots: {}, templateSentence: '',
@@ -403,6 +405,17 @@ function lessonCtx(lesson) {
     rerender: render,
     completedDays: done,
     savedPhrases: state.savedPhrases || [],
+    // «Згадай фразу»: конструкції з пройдених днів, яким настав час
+    // повернутися. Розклад живе в стані, логіка — в lib/recall.js.
+    recall: {
+      cards: dueCards(collectWords(state), state.recall || {}, Date.now(), 3),
+      answer: (key, ok) => {
+        state.recall = afterAnswer(state.recall || {}, key, ok);
+        store.save(state);
+        track(ok ? 'recall_hit' : 'recall_miss', {});
+        render();
+      },
+    },
     lessonsState: state.lessons || {},
     routeNote: remaining.length === 0
       ? `Маршрут пройдено повністю — усі ${all.length} днів.`
@@ -609,6 +622,9 @@ function completeLesson(lesson) {
     retakes: ls.retakes,
     speechMs: (lesson.kind === 'shadowing' ? ls.shadowMs : ls.durationMs) || 0,
     usedTargets: (ls.analysis && ls.analysis.usedTargets) || [],
+    // Самооцінка другої спроби. Потрібна як число про те, чи люди
+    // говорять ще раз після розбору — найпряміша практика мовлення.
+    saidAgain: !!ls.saidAgain,
     phrasesSaid: (ls.shadowDone || []).length,
     viaText: !!ls.textMode,
   };
